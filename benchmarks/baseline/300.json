@@ -1,0 +1,131 @@
+{
+  "accepted": 300,
+  "completed_per_s": 2.398778067250099,
+  "delivered": 300,
+  "elapsed_s": 125.06367475,
+  "errors": 0,
+  "hold_s": 0,
+  "ignore_first": false,
+  "latency_ms": {
+    "ACCEPTED": {
+      "max": 7.592,
+      "n": 300,
+      "p50": 1.786,
+      "p95": 2.879,
+      "p99": 4.41
+    },
+    "DELIVERED": {
+      "max": 201.331,
+      "n": 300,
+      "p50": 10.9,
+      "p95": 17.415,
+      "p99": 20.634
+    },
+    "PICKED_UP": {
+      "max": 28.56,
+      "n": 300,
+      "p50": 9.68,
+      "p95": 15.93,
+      "p99": 18.237
+    },
+    "READY": {
+      "max": 50.416,
+      "n": 300,
+      "p50": 1.968,
+      "p95": 2.866,
+      "p99": 3.538
+    },
+    "accept": {
+      "max": 155.988,
+      "n": 300,
+      "p50": 4.17,
+      "p95": 8.748,
+      "p99": 22.382
+    },
+    "actors": {
+      "max": 11.509,
+      "n": 1,
+      "p50": 11.509,
+      "p95": 11.509,
+      "p99": 11.509
+    },
+    "create": {
+      "max": 192.793,
+      "n": 300,
+      "p50": 4.9,
+      "p95": 14.579,
+      "p99": 22.547
+    },
+    "location": {
+      "max": 33.306,
+      "n": 2600,
+      "p50": 17.78,
+      "p95": 26.353,
+      "p99": 29.917
+    },
+    "offers": {
+      "max": 184.216,
+      "n": 12500,
+      "p50": 9.047,
+      "p95": 13.317,
+      "p99": 20.501
+    },
+    "payment": {
+      "max": 14.98,
+      "n": 300,
+      "p50": 2.052,
+      "p95": 4.133,
+      "p99": 11.649
+    },
+    "ready_to_accept": {
+      "max": 1028.012,
+      "n": 300,
+      "p50": 606.32,
+      "p95": 1001.831,
+      "p99": 1012.235
+    },
+    "ready_to_observed": {
+      "max": 1021.26,
+      "n": 300,
+      "p50": 602.684,
+      "p95": 995.873,
+      "p99": 1008.32
+    }
+  },
+  "orders": 300,
+  "ready": 300,
+  "requests": 17201,
+  "riders": 100,
+  "seed": 42,
+  "started": "2026-12-21T18:53:07.234947Z",
+  "window_s": 120,
+  "api_commit": "2c709fbdff60aadde16743a5b68b596e1643ec4a",
+  "center_lat": 19.2,
+  "samples": 274,
+  "peak": {
+    "jobs_including_expiry": 3,
+    "waiting": 1,
+    "occupied": 15,
+    "active": 14,
+    "counter_errors": 0,
+    "overlap": 0,
+    "retries": 0
+  },
+  "database": {
+    "offered": 300,
+    "delivered": 300,
+    "unpaid": 0,
+    "assignment_count": 300,
+    "distinct_assigned": 300,
+    "invalid_windows": 0,
+    "offer_ms_p50_p95_p99": [
+      52.328,
+      102.05565000000001,
+      107.39175
+    ],
+    "batches": 14,
+    "baseline_km": 26.291068659678444,
+    "planned_km": 17.060208886191297,
+    "invalid_history": 0
+  }
+}

@@ -18,3 +18,6 @@ G1/G2 verified against PostgreSQL 17 and Redis 7 via Compose. Full core test run
 
 ## G3 and G4 integration
 Local Ollama qwen3:0.6b called get_tracking_eta and get_delay_reason. OpenAPI validated. Added optional promised_at, a caller-supplied mock deadline. G4 demand snapshot uses H3 res 8, rolling five-minute arrivals and completed assignments, EMA and age-based priority. Full quotas return 429. Serialized route insertion tests rejected the first fixture because a 60s delay exceeded 25% of the short trip. Used a longer compatible trip and kept the cap. Positive batching, exhausted budget, opposite routes, six permutations, separate ETA, surge, urgent FIFO, distributed quota and refill tests passed.
+
+## G5 initial workload and hardening
+Baseline 2c709fb HTTP smoke passed in Compose including admin and two real Ollama calls. See benchmarks/baseline for sequential 200/100, 300/100/120s and 220-order saturation. No observed overlaps or capacity violations. 200-order location p95 exceeded target. Changed heartbeat from multiple round trips to one atomic CTE and retained row locking. Race suite including live model passed in 38.473s. Added direct READY rollback and simultaneous insertion checks. Deployment manifest parsed and HTTPS proxy configuration validated with a placeholder hostname.

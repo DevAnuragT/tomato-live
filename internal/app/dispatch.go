@@ -11,7 +11,8 @@ import (
 func (a *App) Dispatch(r chi.Router) {
 	r.Group(func(r chi.Router) {
 		r.Use(a.Auth, ownRider)
-		r.Post("/api/riders/{id}/location", a.location)
+		locations := locationIngest{App: a, slots: make(chan struct{}, 8)}
+		r.Post("/api/riders/{id}/location", locations.handle)
 		r.Get("/api/riders/{id}/offers", a.inbox)
 		r.Post("/api/riders/{id}/offers/{offerId}/accept", a.acceptOffer)
 	})

@@ -44,6 +44,11 @@ func main() {
 		log.Fatal("invalid database settings")
 	}
 	cfg.MaxConns = 32
+	// Keep enough connections for a GPS burst alongside the dispatch workers.
+	// One-shot admin and migration commands need only their own session.
+	if len(os.Args) == 1 {
+		cfg.MinConns = max(cfg.MinConns, 12)
+	}
 	cfg.ConnConfig.RuntimeParams["statement_timeout"] = "10000"
 	a.DB, err = pgxpool.NewWithConfig(startup, cfg)
 	check(err)
@@ -69,6 +74,12 @@ func main() {
 	if err != nil {
 		log.Fatal("invalid Redis settings")
 	}
+	// A shared, bounded pool avoids two independent dial bursts for quota
+	// checks and GEO pipelines. Each operation releases its socket before
+	// the next one, including when a heartbeat is queued.
+	opt.PoolSize = redisPoolSize
+	opt.MaxActiveConns = redisPoolSize
+	opt.PipelinePoolSize = -1
 	opt.MaxRetries = -1
 	opt.ContextTimeoutEnabled = true
 	opt.DialTimeout = 100 * time.Millisecond
@@ -76,6 +87,9 @@ func main() {
 	opt.WriteTimeout = 150 * time.Millisecond
 	a.Redis = redis.NewClient(opt)
 	defer a.Redis.Close()
+	if err := warmRedis(startup, a.Redis); err != nil {
+		log.Print("Redis warmup incomplete, continuing with on-demand connections")
+	}
 	port := os.Getenv("PORT")
 	if port == "" {
 		port = "8080"
@@ -100,3 +114,20 @@ func main() {
 	<-done
 }
 func printlnToken(s string) { _, _ = os.Stdout.WriteString(s + "\n") }
+
+const redisPoolSize = 12
+
+// Hold separate sockets until all handshakes complete. MinIdleConns alone
+// opens sockets lazily initialized on first command. Redis remains optional.
+func warmRedis(parent context.Context, client *redis.Client) error {
+	ctx, cancel := context.WithTimeout(parent, 300*time.Millisecond)
+	defer cancel()
+	for range redisPoolSize {
+		conn := client.Conn()
+		defer conn.Close()
+		if err := conn.Ping(ctx).Err(); err != nil {
+			return err
+		}
+	}
+	return nil
+}

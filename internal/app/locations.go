@@ -44,7 +44,24 @@ type geoPoint struct {
 	Seen     time.Time
 }
 
-func (a *App) location(w http.ResponseWriter, r *http.Request) {
+type locationIngest struct {
+	*App
+	slots chan struct{}
+}
+
+// Bound concurrent database work, never coalesce pings. Release the slot
+// immediately after the authoritative write, before Redis or response I/O.
+func (a *locationIngest) persist(ctx context.Context, p *geoPoint, speed *float64, client *time.Time) error {
+	select {
+	case a.slots <- struct{}{}:
+		defer func() { <-a.slots }()
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+	return a.DB.QueryRow(ctx, heartbeatSQL, p.ID, p.Lat, p.Lng, speed, client).Scan(&p.Seen)
+}
+
+func (a *locationIngest) handle(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Lat, Lng, Speed *float64
 		Timestamp       json.RawMessage
@@ -69,7 +86,7 @@ func (a *App) location(w http.ResponseWriter, r *http.Request) {
 		kmh := min(*in.Speed, 100) * 3.6
 		speed = &kmh
 	}
-	err = a.DB.QueryRow(ctx, heartbeatSQL, p.ID, p.Lat, p.Lng, speed, client).Scan(&p.Seen)
+	err = a.persist(ctx, &p, speed, client)
 	if errors.Is(err, pgx.ErrNoRows) {
 		err = fail(409, "STALE_LOCATION", "Use a new, current timestamp")
 	}

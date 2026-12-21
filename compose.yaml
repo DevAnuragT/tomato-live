@@ -1,0 +1,42 @@
+name: tomato-live
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-localonly}
+      POSTGRES_DB: tomato
+    volumes: ["pg:/var/lib/postgresql/data"]
+    ports: ["127.0.0.1:55432:5432"]
+    healthcheck:
+      test: ["CMD","pg_isready","-U","postgres","-d","tomato"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+  redis:
+    image: redis:7-alpine
+    ports: ["127.0.0.1:56379:6379"]
+    healthcheck:
+      test: ["CMD","redis-cli","ping"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+  api:
+    build: .
+    ports: ["127.0.0.1:58080:8080"]
+    environment:
+      DATABASE_URL: postgres://postgres:${POSTGRES_PASSWORD:-localonly}@db:5432/tomato?sslmode=disable
+      REDIS_URL: redis://redis:6379
+      JWT_SECRET: ${JWT_SECRET:-}
+      PAYMENT_WEBHOOK_SECRET: ${PAYMENT_WEBHOOK_SECRET:-}
+      EVAL_ACTORS_ENABLED: ${EVAL_ACTORS_ENABLED:-false}
+      LLM_BASE_URL: ${LLM_BASE_URL:-}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      LLM_MODEL: ${LLM_MODEL:-}
+      OSRM_URL: ${OSRM_URL:-}
+      MAX_DISPATCH_RADIUS_KM: ${MAX_DISPATCH_RADIUS_KM:-3}
+    depends_on:
+      db: {condition: service_healthy}
+      redis: {condition: service_healthy}
+    restart: unless-stopped
+volumes:
+  pg:

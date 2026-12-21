@@ -263,6 +263,9 @@ func main() {
 		init.Go(func() { s.ping(a, positions[i]) })
 	}
 	init.Wait()
+	// Capture the whole synchronized first wave before later pings can be
+	// appended. Percentiles sort in place, so keep the aggregate independent.
+	initial := slices.Clone(s.timings["location"])
 	s.start = time.Now()
 	for i, a := range pool.Riders {
 		phase := rng.Float64() * 2 * math.Pi
@@ -296,7 +299,10 @@ func main() {
 			}
 		}
 	}
-	stats := data{}
+	stats := data{"location_initial": summary(initial)}
+	if later := s.timings["location"][len(initial):]; len(later) > 0 {
+		stats["location_later"] = summary(slices.Clone(later))
+	}
 	for k, ms := range s.timings {
 		stats[k] = summary(ms)
 	}

@@ -1,16 +1,14 @@
 """Local Compose benchmark harness. All workload writes use HTTP. SQL is read-only."""
+import argparse
 import json
 import os
 import pathlib
 import subprocess
 import tempfile
 import time
+from urllib.request import urlopen
 from urllib.parse import urlsplit, unquote
 
-db_url = urlsplit(os.environ["DATABASE_URL"])
-pg_env = dict(os.environ, PGHOST=db_url.hostname, PGPORT=str(db_url.port or 5432),
-              PGUSER=unquote(db_url.username), PGPASSWORD=unquote(db_url.password or ""),
-              PGDATABASE=db_url.path[1:])
 revision = subprocess.check_output(["git","rev-parse","HEAD"],text=True).strip()
 
 def sql(query):
@@ -19,7 +17,26 @@ def sql(query):
         env=pg_env, text=True
     ).strip()
 
-def benchmark(binary, count, seconds, lat, hold=0):
+base = os.getenv("BASE_URL", "http://localhost:58080")
+
+def restart_local_api():
+    if base != "http://localhost:58080":
+        raise SystemExit("--cold-api is only for the local Compose API")
+    started = time.monotonic()
+    subprocess.run(["docker", "compose", "restart", "api"], check=True)
+    while time.monotonic() - started < 45:
+        try:
+            with urlopen(base + "/readyz", timeout=1) as response:
+                status = json.load(response)
+                if status["ready"] and status["redis"]:
+                    return round((time.monotonic() - started) * 1000, 2)
+        except OSError:
+            pass
+        time.sleep(.05)
+    raise SystemExit("local API did not become ready with Redis")
+
+def benchmark(binary, count, seconds, lat, hold=0, cold=False):
+    restart_ms = restart_local_api() if cold else None
     start = sql("select clock_timestamp()")
     prefix = f"""
     WITH cohort AS (SELECT * FROM orders WHERE created_at >= '{start}' AND pickup_lat={lat}),
@@ -41,7 +58,7 @@ def benchmark(binary, count, seconds, lat, hold=0):
     (SELECT coalesce(max(attempts),0) FROM work)
     FROM fleet r"""
     sql(sample)
-    command = [binary,"--base-url",os.getenv("BASE_URL","http://localhost:58080"),
+    command = [binary,"--base-url",base,
                "--orders",str(count),"--duration",f"{seconds}s","--lat",str(lat),"--hold",f"{hold}s"]
     proc = subprocess.Popen(command, stdout=subprocess.PIPE, text=True)
     samples = []
@@ -53,11 +70,16 @@ def benchmark(binary, count, seconds, lat, hold=0):
         time.sleep(.4)
     report = json.load(proc.stdout)
     report["api_commit"] = revision
+    if cold:
+        report["compose_restart_to_ready_ms"] = restart_ms
     report["center_lat"] = lat
     report["samples"] = len(samples)
     report["peak"] = dict(zip(["jobs_including_expiry","waiting","occupied","active","counter_errors","overlap","retries"],map(max,zip(*samples))))
     report["database"] = json.loads(sql(prefix+"""
     SELECT json_build_object(
+      'riders',(SELECT count(*) FROM fleet),
+      'committed_pings',(SELECT sum(heartbeat_version-1) FROM fleet),
+      'min_pings_per_rider',(SELECT min(heartbeat_version-1) FROM fleet),
       'offered',count(*),'delivered',count(*) FILTER(WHERE o.status='DELIVERED'),
       'unpaid',count(*) FILTER(WHERE payment_status<>'PAID'),
       'assignment_count',(SELECT count(*) FROM assigned),
@@ -75,14 +97,25 @@ def benchmark(binary, count, seconds, lat, hold=0):
     dest.write_text(json.dumps(report,indent=2)+"\n")
     print(dest, report["peak"],report["database"],flush=True)
     db = report["database"]
+    assert db["riders"] == report["riders"] == report["latency_ms"]["location_initial"]["n"]
+    assert db["min_pings_per_rider"] >= 1
+    assert db["committed_pings"] == report["latency_ms"]["location"]["n"]
     assert not proc.returncode and not report["peak"]["overlap"] and not report["peak"]["counter_errors"]
     assert db["delivered"]==db["assignment_count"]==db["distinct_assigned"]==count
     assert not (db["invalid_history"] or db["unpaid"] or db["invalid_windows"])
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--cold-api", action="store_true",
+                        help="restart the local Compose API before each measured profile")
+    args = parser.parse_args()
+    db_url = urlsplit(os.environ["DATABASE_URL"])
+    pg_env = dict(os.environ, PGHOST=db_url.hostname, PGPORT=str(db_url.port or 5432),
+                  PGUSER=unquote(db_url.username), PGPASSWORD=unquote(db_url.password or ""),
+                  PGDATABASE=db_url.path[1:])
     with tempfile.TemporaryDirectory() as tmp:
         binary = tmp+"/simulator"
         subprocess.run(["go","build","-o",binary,"./cmd/simulator"],check=True)
-        benchmark(binary,200,40,19.1)
-        benchmark(binary,300,120,19.2)
-        benchmark(binary,220,10,19.3,18)
+        benchmark(binary,200,40,19.1,cold=args.cold_api)
+        benchmark(binary,300,120,19.2,cold=args.cold_api)
+        benchmark(binary,220,10,19.3,18,cold=args.cold_api)

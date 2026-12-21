@@ -9,7 +9,18 @@ import (
 //go:embed openapi.json
 var spec []byte
 
+//go:embed dashboard.html
+var dashboard []byte
+
+//go:embed metrics.sql
+var metricsQuery string
+
 func (a *App) operations(r chi.Router) {
+	r.Get("/ops", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.Header().Set("Content-Security-Policy", "default-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
+		w.Write(dashboard)
+	})
 	r.Get("/openapi.json", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		w.Write(spec)
@@ -24,11 +35,15 @@ func (a *App) operations(r chi.Router) {
 			return
 		}
 		var v map[string]any
-		err := a.DB.QueryRow(r.Context(), `SELECT json_build_object('jobs',(SELECT count(*) FROM jobs),'free',sum(capacity-active_count-reserved_count),'active',sum(active_count),'reserved',sum(reserved_count)) FROM riders WHERE last_seen_at>now()-interval '60s'`).Scan(&v)
+		err := a.DB.QueryRow(r.Context(), metricsQuery).Scan(&v)
 		if err != nil {
 			reject(w, r, err)
 			return
 		}
+		a.routing.Lock()
+		v["routing"] = map[string]int{"requests": a.routing.calls, "cache_hits": a.routing.hits, "fallbacks": a.routing.fallbacks}
+		a.routing.Unlock()
+		v["evaluation"] = a.Eval
 		send(w, 200, v)
 	})
 }

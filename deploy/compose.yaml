@@ -1,0 +1,39 @@
+name: tomato-cloud
+services:
+  api:
+    build: ..
+    environment:
+      DATABASE_URL: ${DATABASE_URL:?private PostgreSQL URL required}
+      REDIS_URL: ${REDIS_URL:?private Redis URL required}
+      JWT_SECRET: ${JWT_SECRET:?generate a signing key}
+      PAYMENT_WEBHOOK_SECRET: ${PAYMENT_WEBHOOK_SECRET:?set provider signing secret}
+      EVAL_ACTORS_ENABLED: ${EVAL_ACTORS_ENABLED:-false}
+      OSRM_URL: ${OSRM_URL:-}
+      MAX_DISPATCH_RADIUS_KM: ${MAX_DISPATCH_RADIUS_KM:-3}
+      LLM_BASE_URL: ${LLM_BASE_URL:-}
+      LLM_MODEL: ${LLM_MODEL:-}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    stop_grace_period: 20s
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/readyz"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+  edge:
+    image: caddy:2.10-alpine
+    environment:
+      DOMAIN: ${DOMAIN:?public hostname required}
+    ports: ["80:80", "443:443"]
+    depends_on:
+      api: {condition: service_healthy}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - certificates:/data
+      - settings:/config
+    restart: unless-stopped
+volumes:
+  certificates:
+  settings:

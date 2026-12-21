@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	_ "embed"
 	"encoding/json"
 	"errors"
 	"github.com/jackc/pgx/v5"
@@ -10,6 +11,9 @@ import (
 	"net/http"
 	"time"
 )
+
+//go:embed heartbeat.sql
+var heartbeatSQL string
 
 func pingTime(raw json.RawMessage) (*time.Time, error) {
 	if len(raw) == 0 || string(raw) == "null" {
@@ -60,42 +64,15 @@ func (a *App) location(w http.ResponseWriter, r *http.Request) {
 	}
 	p := geoPoint{ID: current(r).ID, Lat: *in.Lat, Lng: *in.Lng}
 	ctx := r.Context()
-	err = a.transaction(ctx, func(tx pgx.Tx) error {
-		var prevLat, prevLng, speed float64
-		var seen time.Time
-		if err := tx.QueryRow(ctx, "SELECT lat,lng,speed_kmh,last_seen_at FROM riders WHERE id=$1 FOR UPDATE", p.ID).Scan(&prevLat, &prevLng, &speed, &seen); err != nil {
-			return err
-		}
-		// Server receipt determines freshness. Optional timestamp fences replay.
-		var elapsed float64
-		if err := tx.QueryRow(ctx, "SELECT extract(epoch from clock_timestamp()-$1::timestamptz)::float8", seen).Scan(&elapsed); err != nil {
-			return err
-		}
-		move := 111 * math.Hypot(p.Lat-prevLat, (p.Lng-prevLng)*math.Cos(p.Lat*math.Pi/180))
-		observed := move * 3600 / math.Max(elapsed, .001)
-		if in.Speed != nil {
-			observed = *in.Speed * 3.6
-		}
-		if elapsed >= 60 {
-			speed = 25
-		} else if elapsed >= 1 && observed <= 100 {
-			speed = .8*speed + .2*max(5, observed)
-		}
-		err := tx.QueryRow(ctx, `UPDATE riders SET lat=$2,lng=$3,speed_kmh=$4,client_at=coalesce($5::timestamptz,client_at),
- heartbeat_version=heartbeat_version+1,last_seen_at=clock_timestamp() WHERE id=$1
- AND ($5::timestamptz IS NULL OR (($5>client_at OR client_at IS NULL) AND $5>clock_timestamp()-interval '60 seconds'
- AND $5<=clock_timestamp()+interval '5 seconds')) RETURNING last_seen_at`, p.ID, p.Lat, p.Lng, speed, client).Scan(&p.Seen)
-		if errors.Is(err, pgx.ErrNoRows) {
-			return fail(409, "STALE_LOCATION", "Use a new, current timestamp")
-		}
-		if err != nil {
-			return err
-		}
-		if elapsed >= 60 || move >= .1 {
-			return wake(ctx, tx, p.ID)
-		}
-		return nil
-	})
+	var speed *float64
+	if in.Speed != nil {
+		kmh := min(*in.Speed, 100) * 3.6
+		speed = &kmh
+	}
+	err = a.DB.QueryRow(ctx, heartbeatSQL, p.ID, p.Lat, p.Lng, speed, client).Scan(&p.Seen)
+	if errors.Is(err, pgx.ErrNoRows) {
+		err = fail(409, "STALE_LOCATION", "Use a new, current timestamp")
+	}
 	if err != nil {
 		reject(w, r, err)
 		return

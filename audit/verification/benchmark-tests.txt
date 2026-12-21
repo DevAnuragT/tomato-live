@@ -1,0 +1,8 @@
+test_drain (test_benchmark.TestBenchmark.test_drain) ... ok
+test_missing_history (test_benchmark.TestBenchmark.test_missing_history) ... ok
+test_provenance (test_benchmark.TestBenchmark.test_provenance) ... ok
+
+----------------------------------------------------------------------
+Ran 3 tests in 0.441s
+
+OK

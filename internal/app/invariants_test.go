@@ -1,7 +1,9 @@
 package app
 
 import (
+	"errors"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"testing"
 )
 
@@ -36,9 +38,16 @@ func TestSimultaneousRouteInsertions(t *testing.T) {
 	<-done
 	f.assert("active_count=2 AND reserved_count=0 AND route_version=2 AND jsonb_array_length(route)=4 FROM riders")
 	f.assert("count(distinct s->>'order_id')=2 FROM riders,jsonb_array_elements(route) s")
-	if _, err := f.DB.Exec(f.ctx, "INSERT INTO assignments(order_id,rider_id,offer_id) SELECT order_id,rider_id,offer_id FROM assignments LIMIT 1"); err == nil {
-		t.Fatal("duplicate assignment")
+	// A different offer avoids tripping the independent offer_id key.
+	_, err := f.DB.Exec(f.ctx, `WITH extra AS (
+        INSERT INTO offers(order_id,rider_id,status,expires_at)
+        SELECT order_id,rider_id,'ACCEPTED',now()+interval '30 seconds' FROM assignments LIMIT 1 RETURNING *)
+        INSERT INTO assignments(order_id,rider_id,offer_id) SELECT order_id,rider_id,id FROM extra`)
+	var pg *pgconn.PgError
+	if !errors.As(err, &pg) || pg.Code != "23505" || pg.ConstraintName != "one_active" {
+		t.Fatalf("expected one_active, got %v", err)
 	}
+
 }
 
 // Drop the actual client connection after a reservation has been written but

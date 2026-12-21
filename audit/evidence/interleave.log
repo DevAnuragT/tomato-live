@@ -1,0 +1,13 @@
+=== RUN   TestAuditSplitSnapshot
+    audit_interleave_test.go:28: before ETA 208, old snapshot lat 0.000 heartbeat 1 returned ETA 624, new snapshot lat 0.020 heartbeat 2 ETA 624
+    audit_interleave_test.go:30: the old frame carries a new ETA
+--- FAIL: TestAuditSplitSnapshot (0.17s)
+=== RUN   TestAuditIndependentSlots
+    audit_interleave_test.go:57: SQL admitted 2 active rows for capacity 1, stored count 0
+--- FAIL: TestAuditIndependentSlots (0.10s)
+=== RUN   TestAuditDistinctOfferUniqueness
+    audit_interleave_test.go:77: ERROR: duplicate key value violates unique constraint "one_active" (SQLSTATE 23505)
+--- PASS: TestAuditDistinctOfferUniqueness (0.10s)
+FAIL
+FAIL	tomato/internal/app	0.878s
+FAIL

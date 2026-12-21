@@ -71,10 +71,20 @@ func choose(from Point, speed float64, old, extra []stop, limits map[string]prot
 func insertRoute(ctx context.Context, tx pgx.Tx, id string, from Point, speed float64, path, extra []stop) error {
 	newID := extra[0].Order
 	solo := measure(from, speed, extra)[newID]
-	if _, err := tx.Exec(ctx, "INSERT INTO budgets(order_id,original_seconds) VALUES($1,$2) ON CONFLICT DO NOTHING", newID, solo.seconds); err != nil {
+	if _, err := tx.Exec(ctx, "INSERT INTO budgets(order_id,original_seconds) VALUES($1,$2) ON CONFLICT(order_id) DO UPDATE SET late_risk=false", newID, solo.seconds); err != nil {
 		return err
 	}
-	fallback := func() error { return saveRoute(ctx, tx, id, append(path, extra...)) }
+	fallback := func() error {
+		remaining := append(path, extra...)
+		predicted := measure(from, speed, remaining)[newID].seconds
+		if _, err := tx.Exec(ctx, `UPDATE budgets b SET late_risk=
+        ($2::float8-$3>greatest(0,least(480,b.original_seconds*.25)-b.used_seconds)
+        OR coalesce(o.promised_at<clock_timestamp()+$2::float8*interval '1 second',false))
+        FROM orders o WHERE o.id=b.order_id AND b.order_id=$1`, newID, predicted, solo.seconds); err != nil {
+			return err
+		}
+		return saveRoute(ctx, tx, id, remaining)
+	}
 	if len(path) == 0 || len(path) > 2 || path[0].Order != path[len(path)-1].Order {
 		return fallback()
 	}

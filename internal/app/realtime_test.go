@@ -110,7 +110,7 @@ func TestTrackingUpdates(t *testing.T) {
 	rider, offer := uuid.NewString(), uuid.NewString()
 	f.exec("INSERT INTO actors(id,role,lat,lng) VALUES($1,'rider',19,72)", rider)
 	route := fmt.Sprintf(`[{"order_id":"%s","kind":"pickup","lat":19,"lng":72},{"order_id":"%s","kind":"dropoff","lat":19.01,"lng":72}]`, f.id, f.id)
-	f.exec("INSERT INTO riders(id,capacity,active_count,lat,lng,route) VALUES($1,1,1,19,72,$2)", rider, route)
+	f.exec("INSERT INTO riders(id,capacity,lat,lng,route) VALUES($1,1,19,72,$2)", rider, route)
 	f.exec("INSERT INTO offers(id,order_id,rider_id,status,expires_at) VALUES($1,$2,$3,'ACCEPTED',now()+interval '30 seconds')", offer, f.id, rider)
 	f.exec("INSERT INTO assignments(order_id,rider_id,offer_id) VALUES($1,$2,$3)", f.id, rider, offer)
 	s := read("update")

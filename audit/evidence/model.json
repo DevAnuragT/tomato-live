@@ -1,0 +1,55 @@
+{
+  "provider": [
+    {
+      "model": "qwen3:0.6b",
+      "functions": [
+        "get_tracking_eta"
+      ],
+      "request_tool_count": 4
+    },
+    {
+      "model": "qwen3:0.6b",
+      "functions": [
+        "get_delay_reason"
+      ],
+      "request_tool_count": 4
+    },
+    {
+      "model": "qwen3:0.6b",
+      "functions": [],
+      "request_tool_count": 4
+    }
+  ],
+  "answers": [
+    {
+      "status": "READY",
+      "answer": "Order status is READY. A rider is assigned. Latest rider coordinates are 34.20000, 72.00000. Estimated arrival in 7 minutes.",
+      "source": "model",
+      "tools": [
+        "get_tracking_eta"
+      ],
+      "delay_reason": "DELIVERY_DELAY"
+    },
+    {
+      "status": "READY",
+      "answer": "Order status is READY. The promised time passed while delivery was in progress. Estimated arrival in 7 minutes.",
+      "source": "model",
+      "tools": [
+        "get_delay_reason"
+      ],
+      "delay_reason": "DELIVERY_DELAY"
+    },
+    {
+      "status": "READY",
+      "answer": "Order status is READY. A rider is assigned. Latest rider coordinates are 34.20000, 72.00000. Estimated arrival in 7 minutes.",
+      "source": "fallback",
+      "tools": [
+        "get_tracking_eta"
+      ],
+      "delay_reason": "DELIVERY_DELAY"
+    }
+  ],
+  "admin_reason": "DELIVERY_DELAY",
+  "foreign_calls": 0,
+  "deadline_precedes_creation": "t"
+}

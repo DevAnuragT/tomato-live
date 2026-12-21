@@ -1,0 +1,25 @@
+{
+  "creates": {
+    "200": 39,
+    "201": 1
+  },
+  "payment": {
+    "200": 1,
+    "409": 39
+  },
+  "foreign_requests_rejected": true,
+  "invalid_payment_kept_pending": true,
+  "validation": {
+    "fraction": 400,
+    "zero": 400,
+    "negative": 400,
+    "boolean": 400,
+    "null": 400,
+    "missing_lng": 400,
+    "range": 400,
+    "default_dest": 201,
+    "explicit_same_dest": 200
+  },
+  "late_mixed_ping": 409,
+  "final_lat_version": "30.002|3"
+}

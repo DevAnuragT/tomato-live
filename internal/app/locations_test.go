@@ -38,7 +38,7 @@ func TestHeartbeatContention(t *testing.T) {
 	// Concurrent timestamped pings can arrive in any order. Only newer ones
 	// may commit, and the final point must agree with the newest timestamp.
 	codes := make(chan int, 50)
-	start := time.Now().Add(-time.Second).UnixMilli()
+	start := time.Now().Add(100 * time.Millisecond).UnixMilli()
 	var group sync.WaitGroup
 	for i := range 50 {
 		group.Go(func() {

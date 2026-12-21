@@ -43,11 +43,7 @@ func clearJob(ctx context.Context, tx pgx.Tx, id string) error {
 // Wake a bounded group of parked orders. attempts=0 identifies new or expiry jobs.
 // Skip locked jobs to avoid mutual waits with workers or other releases.
 func wake(ctx context.Context, tx pgx.Tx, rider string) error {
-	_, err := tx.Exec(ctx, `UPDATE jobs SET run_at=statement_timestamp() WHERE order_id IN (
- SELECT j.order_id FROM jobs j JOIN orders o ON o.id=j.order_id JOIN riders r ON r.id=$1
- WHERE j.attempts>0 AND lease_token IS NULL AND run_at>statement_timestamp()
- AND abs(o.pickup_lat-r.lat)<.03 AND (abs(o.pickup_lng-r.lng)<.35 OR abs(o.pickup_lng-r.lng)>359.65)
- ORDER BY o.ready_at LIMIT 16 FOR UPDATE OF j SKIP LOCKED)`, rider)
+	_, err := tx.Exec(ctx, "SELECT wake_supply(lat,lng) FROM riders WHERE id=$1", rider)
 	return err
 }
 
@@ -58,11 +54,15 @@ type job struct {
 
 func (a *App) processOne(ctx context.Context) error {
 	var j job
-	err := a.DB.QueryRow(ctx, `WITH candidate AS (
- SELECT j.order_id FROM jobs j JOIN orders o ON o.id=j.order_id
- WHERE run_at<=statement_timestamp() AND (lease_until IS NULL OR lease_until<=statement_timestamp())
- ORDER BY CASE WHEN ready_at<=statement_timestamp()-interval '15 minutes' THEN ready_at END ASC NULLS LAST,
- priority DESC,ready_at,j.order_id LIMIT 1 FOR UPDATE OF j SKIP LOCKED)
+	err := a.DB.QueryRow(ctx, `WITH urgent AS MATERIALIZED (
+ SELECT order_id FROM jobs WHERE ready_since<=statement_timestamp()-interval '15 minutes'
+ AND run_at<=statement_timestamp() AND (lease_until IS NULL OR lease_until<=statement_timestamp())
+ ORDER BY ready_since,order_id LIMIT 1 FOR UPDATE SKIP LOCKED
+ ), scored AS (
+ SELECT order_id FROM jobs WHERE NOT EXISTS(SELECT FROM urgent)
+ AND run_at<=statement_timestamp() AND (lease_until IS NULL OR lease_until<=statement_timestamp())
+ ORDER BY priority DESC,ready_since,order_id LIMIT 1 FOR UPDATE SKIP LOCKED
+ ), candidate AS (SELECT * FROM urgent UNION ALL SELECT * FROM scored)
  UPDATE jobs j SET lease_until=clock_timestamp()+interval '5 seconds',lease_token=gen_random_uuid()
  FROM candidate c WHERE c.order_id=j.order_id RETURNING j.order_id,j.lease_token`).Scan(&j.id, &j.token)
 	if err != nil {
@@ -130,12 +130,18 @@ func (a *App) reserve(ctx context.Context, tx pgx.Tx, j job, lat, lng float64, r
  UNION ALL
  SELECT bound.radius,c.id,c.heartbeat_version FROM search s
  CROSS JOIN LATERAL (SELECT least($3::float8,CASE WHEN s.radius=0 THEN greatest(.5,$6::float8) ELSE 2*s.radius END) AS radius) bound
+ -- Conservative longitude bound at the largest absolute latitude. The
+ -- second box accounts for date-line crossings, including +/-180 ties.
+ CROSS JOIN LATERAL (SELECT bound.radius/110 AS dy,
+    bound.radius/(110*cos(radians(abs($1::float8)+bound.radius/110))) AS dx,
+    CASE WHEN $2::float8<0 THEN $2+360 ELSE $2-360 END AS wrap) b
  LEFT JOIN LATERAL (
  SELECT nearby.id,nearby.heartbeat_version FROM (
  SELECT r.id,r.heartbeat_version,12742*asin(sqrt(least(1,
  power(sin(radians(lat-$1)/2),2)+cos(radians(lat))*cos(radians($1))*power(sin(radians(lng-$2)/2),2)
  ))) AS distance FROM riders r
- WHERE lat BETWEEN $1::float8-bound.radius/110 AND $1+bound.radius/110
+ WHERE (point(lng,lat) <@ box(point($2-b.dx,$1-b.dy),point($2+b.dx,$1+b.dy))
+ OR point(lng,lat) <@ box(point(b.wrap-b.dx,$1-b.dy),point(b.wrap+b.dx,$1+b.dy)))
  AND active_count+reserved_count<capacity AND last_seen_at>statement_timestamp()-interval '60 seconds'
  AND NOT EXISTS(SELECT 1 FROM offers WHERE order_id=$4 AND rider_id=r.id AND attempt_round=$5)
  ) nearby WHERE distance<=bound.radius ORDER BY distance,id LIMIT 1
@@ -143,17 +149,17 @@ func (a *App) reserve(ctx context.Context, tx pgx.Tx, j job, lat, lng float64, r
  ) SELECT id,heartbeat_version FROM search WHERE id IS NOT NULL`, lat, lng, a.RadiusKM, j.id, round, j.initialKM).Scan(&rider, &heartbeat)
 	if errors.Is(err, pgx.ErrNoRows) {
 		// After exhausting this round, cool down before allowing another attempt.
-		_, err = tx.Exec(ctx, `UPDATE jobs SET attempts=attempts+1,lease_until=NULL,lease_token=NULL,
+		_, err = tx.Exec(ctx, `UPDATE jobs SET search_km=$3,attempts=attempts+1,lease_until=NULL,lease_token=NULL,
  attempt_round=attempt_round+CASE WHEN EXISTS(SELECT 1 FROM offers WHERE order_id=$1 AND attempt_round=$2) THEN 1 ELSE 0 END,
- run_at=clock_timestamp()+interval '1 second'*least(30,power(2,least(5,attempts+1))+random()*.4)
- WHERE order_id=$1`, j.id, round)
+ run_at=clock_timestamp()+interval '1 second'*(2+random()*.4)
+ WHERE order_id=$1`, j.id, round, a.RadiusKM)
 		return err
 	}
 	if err != nil {
 		return err
 	}
-	tag, err := tx.Exec(ctx, `UPDATE riders SET reserved_count=reserved_count+1 WHERE id=$1 AND heartbeat_version=$2 
- AND active_count+reserved_count<capacity AND last_seen_at>clock_timestamp()-interval '60 seconds'`, rider, heartbeat)
+	tag, err := tx.Exec(ctx, `SELECT 1 FROM riders WHERE id=$1 AND heartbeat_version=$2
+ AND active_count+reserved_count<capacity AND last_seen_at>clock_timestamp()-interval '60 seconds' FOR UPDATE`, rider, heartbeat)
 	if err != nil {
 		return err
 	}

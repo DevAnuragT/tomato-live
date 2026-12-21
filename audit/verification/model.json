@@ -1,0 +1,57 @@
+{
+  "provider": [
+    {
+      "model": "qwen3:0.6b",
+      "functions": [
+        "get_tracking_eta"
+      ],
+      "request_tool_count": 4
+    },
+    {
+      "model": "qwen3:0.6b",
+      "functions": [
+        "get_delay_reason"
+      ],
+      "request_tool_count": 4
+    },
+    {
+      "model": "qwen3:0.6b",
+      "functions": [
+        "get_order_status"
+      ],
+      "request_tool_count": 4
+    }
+  ],
+  "answers": [
+    {
+      "status": "READY",
+      "answer": "Order status is READY. A rider is assigned. Latest rider coordinates are 34.20000, 72.00000. Estimated arrival in 7 minutes.",
+      "source": "model",
+      "tools": [
+        "get_tracking_eta"
+      ],
+      "delay_reason": "UNKNOWN"
+    },
+    {
+      "status": "READY",
+      "answer": "Order status is READY. The promised time has passed. The records do not establish a delay reason. Estimated arrival in 7 minutes.",
+      "source": "model",
+      "tools": [
+        "get_delay_reason"
+      ],
+      "delay_reason": "UNKNOWN"
+    },
+    {
+      "status": "READY",
+      "answer": "Order status is READY. Payment confirmed. Estimated arrival in 7 minutes.",
+      "source": "model",
+      "tools": [
+        "get_order_status"
+      ],
+      "delay_reason": "UNKNOWN"
+    }
+  ],
+  "admin_reason": "UNKNOWN",
+  "foreign_calls": 0,
+  "deadline_precedes_creation": "t"
+}

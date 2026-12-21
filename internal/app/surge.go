@@ -21,8 +21,11 @@ func enqueue(ctx context.Context, tx pgx.Tx, id string) error {
 		return err
 	}
 	_, err := tx.Exec(ctx, `INSERT INTO jobs(order_id,priority,initial_km)
- SELECT $1,coalesce(.1*least(2,ratio),0),coalesce(initial_km,.5)
- FROM (SELECT 1) seed LEFT JOIN zones ON cell=$2 AND updated_at>now()-interval '30 seconds'`, id, zone(lat, lng))
+ SELECT $1,.1*least(2,coalesce(ratio,0))+
+ CASE WHEN promised_at IS NULL THEN 0 ELSE
+ .3*greatest(0,least(1,extract(epoch FROM now()+interval '15 minutes'-promised_at)/900)) END,
+ coalesce(initial_km,.5)
+ FROM orders o LEFT JOIN zones z ON z.cell=$2 AND z.updated_at>now()-interval '30 seconds' WHERE o.id=$1`, id, zone(lat, lng))
 	return err
 }
 func (a *App) Forecast(ctx context.Context) {
@@ -51,23 +54,32 @@ type signalRow struct {
 // Five-minute lookback extrapolated by one equal window. The snapshot never
 // participates in deciding which rider wins, only in queue order and coverage.
 func (a *App) forecast(ctx context.Context) error {
-	rows, err := a.DB.Query(ctx, `
- (SELECT pickup_lat,pickup_lng,1,0,o.id::text FROM jobs j JOIN orders o ON o.id=j.order_id
- WHERE NOT EXISTS(SELECT FROM offers f WHERE f.order_id=o.id AND status='PENDING') ORDER BY ready_at LIMIT 4096)
- UNION ALL (SELECT pickup_lat,pickup_lng,1,0,'' FROM orders WHERE ready_at>now()-interval '5 min' LIMIT 8192)
- UNION ALL (SELECT lat,lng,0,capacity-active_count-reserved_count,'' FROM riders WHERE last_seen_at>now()-interval '60 seconds' LIMIT 16384)
- UNION ALL (SELECT r.lat,r.lng,0,1,'' FROM assignments a JOIN riders r ON a.rider_id=r.id WHERE a.state='DELIVERED' AND ended_at>now()-interval '5 min' LIMIT 8192)`)
+	// Aggregate repeated coordinates before sending them to the H3 mapper.
+	// Count every signal, but refresh job scores in rotating bounded pages.
+	rows, err := a.DB.Query(ctx, `WITH waiting AS (
+      SELECT o.pickup_lat AS lat,o.pickup_lng AS lng,j.order_id,j.refreshed_at
+      FROM jobs j JOIN orders o ON o.id=j.order_id
+      WHERE NOT EXISTS(SELECT FROM offers f WHERE f.order_id=o.id AND status='PENDING')
+    ), signals AS (
+      SELECT lat,lng,1 AS d,0 AS s FROM waiting
+      UNION ALL SELECT pickup_lat,pickup_lng,1,0 FROM orders WHERE ready_at>now()-interval '5 min'
+      UNION ALL SELECT lat,lng,0,capacity-active_count-reserved_count FROM riders WHERE last_seen_at>now()-interval '60 seconds'
+      UNION ALL SELECT r.lat,r.lng,0,1 FROM assignments a JOIN riders r ON a.rider_id=r.id WHERE a.state='DELIVERED' AND ended_at>now()-interval '5 min'
+    )
+    SELECT lat,lng,sum(d),sum(s),'' FROM signals GROUP BY lat,lng
+    UNION ALL (SELECT lat,lng,0,0,order_id::text FROM waiting ORDER BY refreshed_at NULLS FIRST,order_id LIMIT 4096)`)
 	if err != nil {
 		return err
 	}
-	data, err := pgx.CollectRows(rows, pgx.RowToStructByPos[signalRow])
-	if err != nil {
-		return err
-	}
+	defer rows.Close()
 	type totals struct{ d, s int }
 	cells := map[string]totals{}
 	var ids, keys []string
-	for _, row := range data {
+	for rows.Next() {
+		var row signalRow
+		if err := rows.Scan(&row.Lat, &row.Lng, &row.Demand, &row.Supply, &row.ID); err != nil {
+			return err
+		}
 		k := zone(row.Lat, row.Lng)
 		v := cells[k]
 		v.d += row.Demand
@@ -78,16 +90,19 @@ func (a *App) forecast(ctx context.Context) error {
 			keys = append(keys, k)
 		}
 	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
 	var names []string
 	var ratios []float64
 	for k, v := range cells {
 		names = append(names, k)
 		ratios = append(ratios, float64(v.d)/float64(max(1, v.s)))
 	}
-	_, err = a.DB.Exec(ctx, `INSERT INTO zones(cell,ratio,initial_km)
- SELECT k,s,CASE WHEN s>2 THEN 2 WHEN s>=1 THEN 1 ELSE .5 END FROM unnest($1::text[],$2::float8[]) AS x(k,s) ORDER BY k
+	_, err = a.DB.Exec(ctx, `INSERT INTO zones(cell,ratio)
+ SELECT k,s FROM unnest($1::text[],$2::float8[]) AS x(k,s) ORDER BY k
  ON CONFLICT(cell) DO UPDATE SET ratio=CASE WHEN zones.updated_at<now()-interval '30s' THEN excluded.ratio ELSE .4*zones.ratio+.6*excluded.ratio END,
- initial_km=CASE WHEN .4*zones.ratio+.6*excluded.ratio>2 THEN 2 WHEN .4*zones.ratio+.6*excluded.ratio>=1 THEN 1 ELSE .5 END,updated_at=now()`, names, ratios)
+ updated_at=now()`, names, ratios)
 	if err != nil {
 		return err
 	}
@@ -97,6 +112,6 @@ func (a *App) forecast(ctx context.Context) error {
  .1*least(2,z.ratio) AS score
  FROM unnest($1::text[],$2::text[]) x(id,k) JOIN jobs j ON j.order_id=x.id::uuid JOIN orders o ON o.id=j.order_id JOIN zones z ON z.cell=k
  WHERE j.lease_token IS NULL FOR UPDATE OF j SKIP LOCKED)
- UPDATE jobs SET priority=score,initial_km=c.initial_km FROM candidates c WHERE jobs.order_id=c.order_id`, ids, keys)
+ UPDATE jobs SET refreshed_at=now(),priority=score,initial_km=c.initial_km FROM candidates c WHERE jobs.order_id=c.order_id`, ids, keys)
 	return err
 }

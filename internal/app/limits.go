@@ -19,7 +19,7 @@ type limiter struct {
 	local map[string]bucket
 }
 
-func (l *limiter) take(key string, n int) bool {
+func (l *limiter) take(key string, n, cost int) bool {
 	l.Lock()
 	defer l.Unlock()
 	if l.local == nil {
@@ -39,9 +39,9 @@ func (l *limiter) take(key string, n int) bool {
 	}
 	b.tokens = min(float64(n), b.tokens+now.Sub(b.at).Minutes()*float64(n))
 	b.at = now
-	allowed := b.tokens >= 1
+	allowed := b.tokens >= float64(cost)
 	if allowed {
-		b.tokens--
+		b.tokens -= float64(cost)
 	}
 	l.local[key] = b
 	return allowed
@@ -53,8 +53,9 @@ local now=t[1]*1000000+t[2]
 local n=tonumber(ARGV[1])
 local data=redis.call('HMGET',KEYS[1],'tokens','at')
 local tokens=math.min(n,(tonumber(data[1]) or n)+math.max(0,now-(tonumber(data[2]) or now))*n/60000000)
-if tokens<1 then return 0 end
-redis.call('HSET',KEYS[1],'tokens',tokens-1,'at',now)
+local cost=tonumber(ARGV[2])
+if tokens<cost then return 0 end
+redis.call('HSET',KEYS[1],'tokens',tokens-cost,'at',now)
 redis.call('EXPIRE',KEYS[1],120)
 return 1`)
 
@@ -65,13 +66,29 @@ func (a *App) allow(w http.ResponseWriter, r *http.Request, id string) bool {
 		n = 600
 	}
 	if id == "" {
-		id, _, _ = net.SplitHostPort(r.RemoteAddr)
+		id = a.peer(r)
 	}
+	return a.charge(w, r, id, path, n, 1)
+}
+
+// The cloud API is private to Caddy, which replaces the header on every request.
+// Direct deployments always use the socket address.
+func (a *App) peer(r *http.Request) string {
+	if a.BehindEdge {
+		if ip := net.ParseIP(r.Header.Get("X-Tomato-Client")); ip != nil {
+			return ip.String()
+		}
+	}
+	id, _, _ := net.SplitHostPort(r.RemoteAddr)
+	return id
+}
+
+func (a *App) charge(w http.ResponseWriter, r *http.Request, id, path string, n, cost int) bool {
 	key := "tomato:quota:" + id + ":" + path
 	ctx, cancel := context.WithTimeout(r.Context(), 60*time.Millisecond)
 	defer cancel()
-	v, err := take.Run(ctx, a.Redis, []string{key}, n).Int()
-	if err == nil && v == 1 || err != nil && a.limits.take(key, n) {
+	v, err := take.Run(ctx, a.Redis, []string{key}, n, cost).Int()
+	if err == nil && v == 1 || err != nil && a.limits.take(key, n, cost) {
 		return true
 	}
 	w.Header().Set("Retry-After", "5")

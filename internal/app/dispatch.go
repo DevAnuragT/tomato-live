@@ -94,13 +94,12 @@ func (a *App) acceptOffer(w http.ResponseWriter, r *http.Request) {
 		if tag.RowsAffected() != 1 {
 			return fail(409, "OFFER_EXPIRED", "The offer has expired")
 		}
-		tag, err = tx.Exec(ctx, `UPDATE riders SET active_count=active_count+1,reserved_count=reserved_count-1 
- WHERE id=$1 AND reserved_count>0 AND last_seen_at>clock_timestamp()-interval '60 seconds'`, rider)
+		live, err := online(ctx, tx, rider)
 		if err != nil {
 			return err
 		}
-		if tag.RowsAffected() != 1 {
-			return fail(409, "UNAVAILABLE", "No live reservation")
+		if !live {
+			return fail(409, "UNAVAILABLE", "Rider is offline")
 		}
 		if _, err = tx.Exec(ctx, "INSERT INTO assignments(order_id,rider_id,offer_id) VALUES($1,$2,$3)", order, rider, offer); err != nil {
 			return err
@@ -170,9 +169,7 @@ func online(ctx context.Context, tx pgx.Tx, rider string) (bool, error) {
 }
 
 func releaseAssignment(ctx context.Context, tx pgx.Tx, id, rider, status string) error {
-	_, err := tx.Exec(ctx, `WITH ended AS (
- UPDATE assignments SET state=$3,ended_at=clock_timestamp() WHERE order_id=$1 AND rider_id=$2 AND state='ACTIVE' RETURNING rider_id)
- UPDATE riders SET active_count=active_count-1 FROM ended WHERE id=ended.rider_id`, id, rider, status)
+	_, err := tx.Exec(ctx, `UPDATE assignments SET state=$3,ended_at=clock_timestamp() WHERE order_id=$1 AND rider_id=$2 AND state='ACTIVE'`, id, rider, status)
 	if err != nil {
 		return err
 	}
@@ -182,9 +179,7 @@ func releaseAssignment(ctx context.Context, tx pgx.Tx, id, rider, status string)
 	return wake(ctx, tx, rider)
 }
 func releaseOffer(ctx context.Context, tx pgx.Tx, id, rider, status string) error {
-	_, err := tx.Exec(ctx, `WITH ended AS (
- UPDATE offers SET status=$3 WHERE order_id=$1 AND rider_id=$2 AND status='PENDING' RETURNING rider_id)
- UPDATE riders SET reserved_count=reserved_count-1 FROM ended WHERE id=ended.rider_id`, id, rider, status)
+	_, err := tx.Exec(ctx, `UPDATE offers SET status=$3 WHERE order_id=$1 AND rider_id=$2 AND status='PENDING'`, id, rider, status)
 	if err != nil {
 		return err
 	}

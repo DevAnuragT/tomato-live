@@ -48,6 +48,9 @@ func (a *App) seed(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	if !a.charge(w, r, a.peer(r), "seed-actors", 15000, max(1, *req.Riders+*req.Restaurants+*req.Customers)) {
+		return
+	}
 	result := map[string][]seedActor{}
 	var actors, riders [][]any
 	for role, n := range counts {
@@ -73,6 +76,9 @@ func (a *App) seed(w http.ResponseWriter, r *http.Request) {
 			return err
 		}
 		_, err := tx.CopyFrom(r.Context(), pgx.Identifier{"riders"}, []string{"id", "capacity", "lat", "lng"}, pgx.CopyFromRows(riders))
+		if err == nil && len(riders) > 0 {
+			_, err = tx.Exec(r.Context(), "SELECT wake_supply($1,$2)", *req.Near.Lat, *req.Near.Lng)
+		}
 		return err
 	})
 	if err != nil {

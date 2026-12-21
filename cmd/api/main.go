@@ -26,6 +26,10 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	a := &app.App{JWTSecret: os.Getenv("JWT_SECRET"), WebhookSecret: os.Getenv("PAYMENT_WEBHOOK_SECRET"), Eval: os.Getenv("EVAL_ACTORS_ENABLED") == "true", RadiusKM: 3}
+	a.BehindEdge = os.Getenv("PRIVATE_CADDY_EDGE") == "true"
+	if !a.Eval && a.WebhookSecret == "whsec_aiopen_r2_test" {
+		log.Fatal("the public payment fixture requires an isolated evaluation environment")
+	}
 	if len(a.JWTSecret) < 32 || a.WebhookSecret == "" || os.Getenv("DATABASE_URL") == "" {
 		log.Fatal("set JWT_SECRET (32+ bytes), PAYMENT_WEBHOOK_SECRET and DATABASE_URL")
 	}
@@ -54,6 +58,7 @@ func main() {
 	check(err)
 	defer a.DB.Close()
 	check(migrations.Apply(startup, a.DB))
+	check(a.CheckEnvironment(startup))
 	if len(os.Args) > 1 {
 		switch os.Args[1] {
 		case "migrate":
@@ -95,12 +100,14 @@ func main() {
 		port = "8080"
 	}
 	server := &http.Server{Addr: ":" + port, Handler: a.Handler(), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, IdleTimeout: 65 * time.Second, MaxHeaderBytes: 32768, BaseContext: func(net.Listener) context.Context { return ctx }}
+	listener, err := net.Listen("tcp", server.Addr)
+	check(err)
+	log.Print("listening on ", listener.Addr())
 	go a.Forecast(ctx)
 	done := make(chan struct{})
 	go func() { defer close(done); a.Workers(ctx) }()
 	go func() {
-		log.Print("listening on ", server.Addr)
-		if err := server.ListenAndServe(); err != http.ErrServerClosed {
+		if err := server.Serve(listener); err != http.ErrServerClosed {
 			log.Print(err)
 			stop()
 		}

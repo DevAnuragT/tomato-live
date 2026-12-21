@@ -15,17 +15,14 @@ WITH previous AS MATERIALIZED (
   speed_kmh=CASE WHEN v.elapsed>=60 THEN 25
                  WHEN v.elapsed>=1 AND v.observed<=100 THEN .8*v.speed_kmh+.2*greatest(5,v.observed)
                  ELSE v.speed_kmh END,
-  client_at=coalesce($5::timestamptz,v.client_at),
+  client_at=coalesce($5::timestamptz,greatest(v.received,v.client_at)),
   heartbeat_version=v.heartbeat_version+1,last_seen_at=v.received
  FROM velocity v WHERE r.id=v.id AND
   ($5::timestamptz IS NULL OR (($5>v.client_at OR v.client_at IS NULL)
     AND $5>v.received-interval '60 seconds' AND $5<=v.received+interval '5 seconds'))
- RETURNING r.last_seen_at,(v.elapsed>=60 OR v.moved>=.1) AS wake
-), awakened AS (
- UPDATE jobs SET run_at=statement_timestamp() WHERE (SELECT wake FROM ping) AND order_id IN (
- SELECT j.order_id FROM jobs j JOIN orders o ON o.id=j.order_id
- WHERE j.attempts>0 AND lease_token IS NULL AND run_at>statement_timestamp()
- AND abs(o.pickup_lat-$2)<.03 AND (abs(o.pickup_lng-$3)<.35 OR abs(o.pickup_lng-$3)>359.65)
- ORDER BY o.ready_at LIMIT 16 FOR UPDATE OF j SKIP LOCKED)
+ RETURNING r.last_seen_at, (v.elapsed>=60 OR v.moved>0) AND
+   r.active_count+r.reserved_count<r.capacity AS wake
 )
-SELECT last_seen_at FROM ping
+SELECT last_seen_at, CASE WHEN wake AND EXISTS
+ (SELECT FROM jobs WHERE attempts>0 AND lease_token IS NULL)
+ THEN wake_supply($2,$3) END IS NOT NULL FROM ping

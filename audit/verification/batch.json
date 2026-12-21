@@ -1,0 +1,22 @@
+{
+  "route_visible_to_current_rider": true,
+  "hidden_after_delivery": true,
+  "accept_successes": 32,
+  "assignments": "2",
+  "planned_saving_pct": "50.00",
+  "eta_seconds": [
+    435,
+    405
+  ],
+  "route": [
+    "pickup1",
+    "pickup0",
+    "dropoff1",
+    "dropoff0"
+  ],
+  "rider_response_fields": [
+    "offer_id",
+    "order_id"
+  ],
+  "last_drop_served_first": true
+}

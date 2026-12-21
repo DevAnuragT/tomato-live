@@ -2,6 +2,7 @@ package app
 
 import (
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 )
@@ -58,12 +59,17 @@ func TestDistributedQuota(t *testing.T) {
 	r := f.add(.001, 2)
 	token, err := f.Token(Actor{r, "rider"})
 	f.must(err)
+	second := f.Handler()
 	for i := 0; i < 121; i++ {
-		req := httptest.NewRequest("POST", "/api/riders/"+r+"/location", nil)
+		req := httptest.NewRequest("POST", "/api/riders/"+r+"/location", strings.NewReader(`{"lat":0,"lng":0}`))
 		req.Header.Set("Authorization", "Bearer "+token)
 		w := httptest.NewRecorder()
-		f.h.ServeHTTP(w, req)
-		if i < 120 && w.Code != 400 || i == 120 && (w.Code != 429 || w.Header().Get("Retry-After") == "") {
+		if i%2 == 0 {
+			f.h.ServeHTTP(w, req)
+		} else {
+			second.ServeHTTP(w, req)
+		}
+		if i < 120 && w.Code != 200 || i == 120 && (w.Code != 429 || w.Header().Get("Retry-After") == "") {
 			t.Fatal(i, w.Code)
 		}
 	}

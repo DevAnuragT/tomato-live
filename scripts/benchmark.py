@@ -9,7 +9,7 @@ import time
 from urllib.request import urlopen
 from urllib.parse import urlsplit, unquote
 
-revision = subprocess.check_output(["git","rev-parse","HEAD"],text=True).strip()
+from benchmark_checks import INVALID_HISTORY, provenance, cutoff
 
 def sql(query):
     return subprocess.check_output(
@@ -20,7 +20,7 @@ def sql(query):
 base = os.getenv("BASE_URL", "http://localhost:58080")
 
 def restart_local_api():
-    if base != "http://localhost:58080":
+    if urlsplit(base).hostname not in ("localhost","127.0.0.1"):
         raise SystemExit("--cold-api is only for the local Compose API")
     started = time.monotonic()
     subprocess.run(["docker", "compose", "restart", "api"], check=True)
@@ -36,6 +36,7 @@ def restart_local_api():
     raise SystemExit("local API did not become ready with Redis")
 
 def benchmark(binary, count, seconds, lat, hold=0, cold=False):
+    build = provenance(base)
     restart_ms = restart_local_api() if cold else None
     start = sql("select clock_timestamp()")
     prefix = f"""
@@ -58,7 +59,8 @@ def benchmark(binary, count, seconds, lat, hold=0, cold=False):
     (SELECT coalesce(max(attempts),0) FROM work)
     FROM fleet r"""
     sql(sample)
-    command = [binary,"--base-url",base,
+    trace=pathlib.Path(binary).parent / f"{count}.jsonl"
+    command = [binary,"--trace",str(trace),"--base-url",base,
                "--orders",str(count),"--duration",f"{seconds}s","--lat",str(lat),"--hold",f"{hold}s"]
     proc = subprocess.Popen(command, stdout=subprocess.PIPE, text=True)
     samples = []
@@ -69,13 +71,17 @@ def benchmark(binary, count, seconds, lat, hold=0, cold=False):
             break
         time.sleep(.4)
     report = json.load(proc.stdout)
-    report["api_commit"] = revision
+    if provenance(base) != build:
+        raise RuntimeError("API image or checkout changed during measurement")
+    report.update(build)
+    with trace.open() as log:
+        report["responses_by_window_end"] = cutoff(log, report)
     if cold:
         report["compose_restart_to_ready_ms"] = restart_ms
     report["center_lat"] = lat
     report["samples"] = len(samples)
     report["peak"] = dict(zip(["jobs_including_expiry","waiting","occupied","active","counter_errors","overlap","retries"],map(max,zip(*samples))))
-    report["database"] = json.loads(sql(prefix+"""
+    report["database"] = json.loads(sql(prefix+f"""
     SELECT json_build_object(
       'riders',(SELECT count(*) FROM fleet),
       'committed_pings',(SELECT sum(heartbeat_version-1) FROM fleet),
@@ -89,8 +95,7 @@ def benchmark(binary, count, seconds, lat, hold=0, cold=False):
       'batches',(SELECT count(*) FROM batches b JOIN cohort c ON b.order_id=c.id),
       'baseline_km',(SELECT sum(baseline_km) FROM batches b JOIN cohort c ON b.order_id=c.id),
       'planned_km',(SELECT sum(planned_km) FROM batches b JOIN cohort c ON b.order_id=c.id),
-      'invalid_history',(SELECT count(*) FROM (SELECT order_id FROM events JOIN cohort ON cohort.id=events.order_id
-        WHERE kind='order' GROUP BY order_id HAVING string_agg(events.status,',' ORDER BY events.id)<>'PLACED,PLACED,ACCEPTED,READY,PICKED_UP,DELIVERED') invalid))
+      'invalid_history',{INVALID_HISTORY})
     FROM cohort o JOIN (SELECT order_id,min(created_at) t FROM offers_here GROUP BY order_id) f ON o.id=f.order_id"""))
     dest = pathlib.Path(os.getenv("OUTPUT_DIR","bin/results")) / f"{count}.json"
     dest.parent.mkdir(parents=True,exist_ok=True)

@@ -98,6 +98,9 @@ func TestOrderRaces(t *testing.T) {
 		t.Fatal(created)
 	}
 	expect(call("orders", strings.Replace(body, "199", "299", 1), customer, "a", ""), 409)
+	same := strings.TrimSuffix(body, "}") + `,"delivery_location":{"lat":19,"lng":72}}`
+	expect(call("orders", same, customer, "a", ""), 200)
+	expect(call("orders", strings.Replace(same, `"lng":72`, `"lng":73`, 1), customer, "a", ""), 409)
 	path := "orders/" + id
 	expect(call(path, "", actors["customers"][1].Token, "", ""), 403)
 	status := func(token, next string) *httptest.ResponseRecorder {

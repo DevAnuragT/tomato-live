@@ -844,7 +844,22 @@
           "rider_id": {
             "type": "string",
             "format": "uuid"
-          }
+          },
+          "route": {
+            "description": "Remaining stops on a current rider's authorized order read only.",
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "order_id": {"type": "string", "format": "uuid"},
+                "kind": {"type": "string", "enum": ["pickup", "dropoff"]},
+                "lat": {"type": "number"},
+                "lng": {"type": "number"}
+              }
+            }
+          },
+          "route_version": {"type": "integer", "format": "int64"},
+          "late_risk": {"type": "boolean", "description": "Sequential fallback may exceed a time budget."}
         },
         "required": [
           "id",

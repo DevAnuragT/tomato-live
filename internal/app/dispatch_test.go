@@ -180,7 +180,27 @@ func TestDispatchWallClock(t *testing.T) {
 	f.must(lockRider(f.ctx, tx, near))
 	done := make(chan bool)
 	go func() { defer close(done); f.call(near, "/offers/"+second+"/accept", "", 409) }()
-	time.Sleep(1100 * time.Millisecond)
+	// Observe a real waiter on this session before crossing the database deadline.
+	for {
+		var waiting, valid bool
+		f.must(f.DB.QueryRow(f.ctx, `SELECT EXISTS(SELECT FROM pg_stat_activity WHERE $2::int=ANY(pg_blocking_pids(pid)) AND wait_event_type='Lock'),
+        expires_at>clock_timestamp() FROM offers WHERE id=$1`, second, tx.Conn().PgConn().PID()).Scan(&waiting, &valid))
+		if !valid {
+			t.Fatal("accept was not blocked before expiry")
+		}
+		if waiting {
+			break
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	for {
+		var expired bool
+		f.must(tx.QueryRow(f.ctx, "SELECT expires_at<=clock_timestamp() FROM offers WHERE id=$1", second).Scan(&expired))
+		if expired {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
 	f.must(tx.Commit(f.ctx))
 	<-done
 	f.must(f.processOne(f.ctx))

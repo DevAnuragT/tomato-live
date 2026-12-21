@@ -1,0 +1,84 @@
+                       upgrade
+-----------------------------------------------------
+ reconciled counts, ages, radius and evaluation mode
+(1 row)
+
+                                                                 QUERY PLAN
+---------------------------------------------------------------------------------------------------------------------------------------------
+ Limit  (cost=0.29..8.30 rows=1 width=16) (actual time=0.018..0.019 rows=1 loops=1)
+   Buffers: shared hit=1 read=2
+   ->  Index Only Scan using order_rider_history on assignments  (cost=0.29..8.30 rows=1 width=16) (actual time=0.018..0.018 rows=1 loops=1)
+         Index Cond: (order_id = '5645c8a7-a0b8-4e25-89b2-2414bd530324'::uuid)
+         Heap Fetches: 1
+         Buffers: shared hit=1 read=2
+ Planning:
+   Buffers: shared hit=19 read=1
+ Planning Time: 0.175 ms
+ Execution Time: 0.028 ms
+(10 rows)
+
+                                                                 QUERY PLAN
+---------------------------------------------------------------------------------------------------------------------------------------------
+ Limit  (cost=0.29..8.30 rows=1 width=16) (actual time=0.017..0.017 rows=0 loops=1)
+   Buffers: shared hit=1 read=1
+   ->  Index Only Scan using order_rider_history on assignments  (cost=0.29..8.30 rows=1 width=16) (actual time=0.017..0.017 rows=0 loops=1)
+         Index Cond: (order_id = 'a1952bb9-176d-40d5-9c73-1e250693daa6'::uuid)
+         Heap Fetches: 0
+         Buffers: shared hit=1 read=1
+ Planning:
+   Buffers: shared hit=1
+ Planning Time: 0.039 ms
+ Execution Time: 0.025 ms
+(10 rows)
+
+                                                                                                                 QUERY PLAN
+---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Bitmap Heap Scan on riders  (cost=8.66..53.07 rows=13 width=16) (actual time=0.016..0.017 rows=1 loops=1)
+   Recheck Cond: (((point(lng, lat) <@ '(0.01,0.01),(-0.01,-0.01)'::box) AND ((active_count + reserved_count) < capacity)) OR ((point(lng, lat) <@ '(-359.99,0.01),(-360.01,-0.01)'::box) AND ((active_count + reserved_count) < capacity)))
+   Filter: (last_seen_at > (statement_timestamp() - '00:01:00'::interval))
+   Heap Blocks: exact=1
+   Buffers: shared hit=5
+   ->  BitmapOr  (cost=8.66..8.66 rows=13 width=0) (actual time=0.009..0.010 rows=0 loops=1)
+         Buffers: shared hit=4
+         ->  Bitmap Index Scan on available_position  (cost=0.00..4.33 rows=7 width=0) (actual time=0.009..0.009 rows=2 loops=1)
+               Index Cond: (point(lng, lat) <@ '(0.01,0.01),(-0.01,-0.01)'::box)
+               Buffers: shared hit=3
+         ->  Bitmap Index Scan on available_position  (cost=0.00..4.33 rows=7 width=0) (actual time=0.000..0.000 rows=0 loops=1)
+               Index Cond: (point(lng, lat) <@ '(-359.99,0.01),(-360.01,-0.01)'::box)
+               Buffers: shared hit=1
+ Planning:
+   Buffers: shared hit=35
+ Planning Time: 0.217 ms
+ Execution Time: 0.057 ms
+(17 rows)
+
+                                                             QUERY PLAN
+------------------------------------------------------------------------------------------------------------------------------------
+ Limit  (cost=0.28..0.42 rows=1 width=38) (actual time=0.023..0.023 rows=1 loops=1)
+   Buffers: shared hit=2 read=2
+   ->  LockRows  (cost=0.28..681.03 rows=5000 width=38) (actual time=0.023..0.023 rows=1 loops=1)
+         Buffers: shared hit=2 read=2
+         ->  Index Scan using scored_jobs on jobs  (cost=0.28..631.03 rows=5000 width=38) (actual time=0.020..0.020 rows=1 loops=1)
+               Filter: ((run_at <= statement_timestamp()) AND ((lease_until IS NULL) OR (lease_until <= statement_timestamp())))
+               Buffers: shared hit=1 read=2
+ Planning:
+   Buffers: shared hit=31
+ Planning Time: 0.140 ms
+ Execution Time: 0.031 ms
+(11 rows)
+
+                                                           QUERY PLAN
+---------------------------------------------------------------------------------------------------------------------------------
+ Limit  (cost=0.29..6.07 rows=1 width=30) (actual time=0.014..0.014 rows=0 loops=1)
+   Buffers: shared hit=1 read=1
+   ->  LockRows  (cost=0.29..6.07 rows=1 width=30) (actual time=0.013..0.014 rows=0 loops=1)
+         Buffers: shared hit=1 read=1
+         ->  Index Scan using oldest_jobs on jobs  (cost=0.29..6.06 rows=1 width=30) (actual time=0.013..0.013 rows=0 loops=1)
+               Index Cond: (ready_since <= (statement_timestamp() - '00:15:00'::interval))
+               Filter: ((run_at <= statement_timestamp()) AND ((lease_until IS NULL) OR (lease_until <= statement_timestamp())))
+               Buffers: shared hit=1 read=1
+ Planning:
+   Buffers: shared hit=4
+ Planning Time: 0.050 ms
+ Execution Time: 0.021 ms
+(12 rows)

@@ -29,6 +29,9 @@ type orderView struct {
 	Restaurant string `json:"restaurant_id"`
 	Rider      string `json:"rider_id,omitempty"`
 	customer   string
+	Route      []stop `json:"route,omitempty"`
+	Version    int64  `json:"route_version,omitempty"`
+	Risk       bool   `json:"late_risk,omitempty"`
 }
 
 const orderSelect = `SELECT o.id,o.status,o.total,o.payment_status,o.restaurant_id,o.customer_id,
@@ -70,6 +73,16 @@ func (a *App) readOrder(w http.ResponseWriter, r *http.Request) {
 		reject(w, r, orderDenied())
 		return
 	}
+	// Recheck active ownership together with the route to fence reassignment.
+	if current(r).Role == "rider" && (o.Status == "READY" || o.Status == "PICKED_UP") {
+		err := a.DB.QueryRow(r.Context(), `SELECT r.route,r.route_version,b.late_risk
+        FROM assignments a JOIN riders r ON r.id=a.rider_id JOIN budgets b ON b.order_id=a.order_id
+        WHERE a.order_id=$1 AND a.rider_id=$2 AND a.state='ACTIVE'`, id, current(r).ID).Scan(&o.Route, &o.Version, &o.Risk)
+		if err != nil {
+			reject(w, r, err)
+			return
+		}
+	}
 	send(w, 200, o)
 }
 
@@ -107,13 +120,22 @@ func (a *App) createOrder(w http.ResponseWriter, r *http.Request) {
 		}
 		req.Promised = &d
 	}
+	ctx := r.Context()
+	var customerPoint Point
+	if err := a.DB.QueryRow(ctx, "SELECT lat,lng FROM actors WHERE id=$1 AND role='customer'", actor.ID).Scan(&customerPoint.Lat, &customerPoint.Lng); err != nil {
+		reject(w, r, err)
+		return
+	}
+	if req.Destination == nil {
+		req.Destination = &orderPoint{&customerPoint.Lat, &customerPoint.Lng}
+	}
+	destination := *req.Destination
 	canonical, _ := json.Marshal(req)
 	hash := fmt.Sprintf("%x", sha256.Sum256(canonical))
-	var destination orderPoint
-	if req.Destination != nil {
-		destination = *req.Destination
-	}
-	ctx := r.Context()
+	// Pre-migration requests with an omitted destination hashed a null.
+	req.Destination = nil
+	legacy, _ := json.Marshal(req)
+	legacyHash := fmt.Sprintf("%x", sha256.Sum256(legacy))
 	var o orderView
 	var created bool
 	err := a.transaction(ctx, func(tx pgx.Tx) error {
@@ -127,10 +149,11 @@ func (a *App) createOrder(w http.ResponseWriter, r *http.Request) {
 		created = tag.RowsAffected() == 1
 		// A fresh READ COMMITTED snapshot sees any concurrently committed winner.
 		var saved string
-		if err := tx.QueryRow(ctx, "SELECT id,request_hash FROM orders WHERE customer_id=$1 AND idempotency_key=$2", actor.ID, key).Scan(&o.ID, &saved); err != nil {
+		var drop Point
+		if err := tx.QueryRow(ctx, "SELECT id,request_hash,dropoff_lat,dropoff_lng FROM orders WHERE customer_id=$1 AND idempotency_key=$2", actor.ID, key).Scan(&o.ID, &saved, &drop.Lat, &drop.Lng); err != nil {
 			return err
 		}
-		if saved != hash {
+		if saved != hash && !(saved == legacyHash && drop.Lat == *destination.Lat && drop.Lng == *destination.Lng) {
 			return fail(409, "KEY_REUSED", "Idempotency key already used with another payload")
 		}
 		return o.read(tx.QueryRow(ctx, orderSelect, o.ID))

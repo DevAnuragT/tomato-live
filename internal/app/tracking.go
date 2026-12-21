@@ -30,6 +30,10 @@ type snapshot struct {
 	Route                                     int64      `json:"route_version"`
 	At                                        time.Time  `json:"as_of"`
 	paid, overdue, waiting, timedOut, pending bool
+	latePrep, lateDelivery                    bool
+	path                                      []stop
+	speed                                     float64
+	previous                                  int64
 }
 
 // A single MVCC read binds the rider and journal cursor to the authorized order.
@@ -45,16 +49,21 @@ func (a *App) readSnapshot(ctx context.Context, actor Actor, id string) (snapsho
 	var p Point
 	err := a.DB.QueryRow(ctx, `
  SELECT o.id,o.status,r.id,coalesce(r.lat,0),coalesce(r.lng,0),r.last_seen_at,
+ coalesce(r.route,'[]'),coalesce(r.speed_kmh,25),
+ coalesce((select id from events where order_id=o.id order by id desc offset 1 limit 1),0),
  coalesce(r.last_seen_at<=statement_timestamp()-interval '60 seconds',false),
  coalesce((select max(id) from events where order_id=o.id),0),
  coalesce(r.heartbeat_version,0),coalesce(r.route_version,0),statement_timestamp(),
  o.payment_status='PAID',coalesce(o.promised_at<statement_timestamp(),false),
+ coalesce(o.promised_at>=o.created_at AND o.promised_at<least(o.ready_at,statement_timestamp()),false),
+ exists(select from events e where e.order_id=o.id and e.kind='order' and e.status='PICKED_UP'
+        and e.occurred_at<=o.promised_at and e.occurred_at>=x.assigned_at),
  exists(select 1 from jobs where order_id=o.id and attempts>0),
  exists(select 1 from offers where order_id=o.id and status='EXPIRED'),
  exists(select 1 from offers where order_id=o.id and status='PENDING' and expires_at>statement_timestamp())
  FROM orders o LEFT JOIN assignments x ON x.order_id=o.id AND x.state='ACTIVE'
  LEFT JOIN riders r ON r.id=x.rider_id
- WHERE o.id=$1 AND (o.customer_id=$2 OR $3)`, id, actor.ID, actor.Role == "admin").Scan(&s.ID, &s.Status, &s.Rider, &p.Lat, &p.Lng, &s.Seen, &s.Stale, &s.Version, &s.Heartbeat, &s.Route, &s.At, &s.paid, &s.overdue, &s.waiting, &s.timedOut, &s.pending)
+ WHERE o.id=$1 AND (o.customer_id=$2 OR $3)`, id, actor.ID, actor.Role == "admin").Scan(&s.ID, &s.Status, &s.Rider, &p.Lat, &p.Lng, &s.Seen, &s.path, &s.speed, &s.previous, &s.Stale, &s.Version, &s.Heartbeat, &s.Route, &s.At, &s.paid, &s.overdue, &s.latePrep, &s.lateDelivery, &s.waiting, &s.timedOut, &s.pending)
 	if s.Rider != nil {
 		s.Location = &p
 	}
@@ -63,7 +72,7 @@ func (a *App) readSnapshot(ctx context.Context, actor Actor, id string) (snapsho
 
 func (a *App) addETA(ctx context.Context, s *snapshot) {
 	if s.Rider != nil && !s.Stale {
-		if secs, err := a.ETA(ctx, *s.Rider, s.ID); err == nil && secs > 0 {
+		if secs, err := a.etaFor(ctx, *s.Location, s.path, s.speed, s.ID); err == nil && secs > 0 {
 			s.ETA = &secs
 		}
 	}
@@ -140,8 +149,8 @@ func (a *App) track(w http.ResponseWriter, r *http.Request) {
 	if !emit("snapshot", s.Version, s) {
 		return
 	}
-	tick := time.NewTicker(250 * time.Millisecond)
-	defer tick.Stop()
+	updates, unsubscribe := a.subscribe(id)
+	defer unsubscribe()
 	keep := time.NewTicker(15 * time.Second)
 	defer keep.Stop()
 	// Reconnect always starts at the latest snapshot. Coalesce pings but catch
@@ -154,9 +163,12 @@ func (a *App) track(w http.ResponseWriter, r *http.Request) {
 			if !write(": heartbeat\n\n") {
 				return
 			}
-		case <-tick.C:
+		case version := <-updates:
 			if _, err := a.Authenticate(r); err != nil {
 				return
+			}
+			if version == s.cursor() {
+				continue
 			}
 			next, err := a.readSnapshot(ctx, actor, id)
 			if err != nil {
@@ -165,7 +177,7 @@ func (a *App) track(w http.ResponseWriter, r *http.Request) {
 			if next.Version == s.Version && next.Heartbeat == s.Heartbeat && next.Route == s.Route && next.Stale == s.Stale {
 				continue
 			}
-			if next.Version > s.Version+1 {
+			if next.previous > s.Version {
 				var history [][]byte
 				rows, err := a.DB.Query(ctx, `select json_build_object('version',id,'order_id',order_id,'status',status,'kind',kind,'as_of',occurred_at) from events where order_id=$1 and id>$2 and id<$3 order by id limit 65`, id, s.Version, next.Version)
 				if err != nil {

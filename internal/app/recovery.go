@@ -32,10 +32,11 @@ type staleWork struct {
 }
 
 func (a *App) sweep(ctx context.Context) error {
-	rows, err := a.DB.Query(ctx, `SELECT order_id,rider_id,true FROM offers f JOIN riders r ON r.id=f.rider_id
+	rows, err := a.DB.Query(ctx, `(SELECT order_id,rider_id,true FROM offers f JOIN riders r ON r.id=f.rider_id
  WHERE f.status='PENDING' AND r.last_seen_at<=statement_timestamp()-interval '60 seconds'
- UNION ALL SELECT order_id,rider_id,false FROM assignments a JOIN riders r ON r.id=a.rider_id JOIN orders o ON o.id=a.order_id
- WHERE a.state='ACTIVE' AND o.status='READY' AND r.last_seen_at<=statement_timestamp()-interval '60 seconds' LIMIT 128`)
+ ORDER BY r.last_seen_at,f.id LIMIT 64)
+ UNION ALL (SELECT order_id,rider_id,false FROM assignments a JOIN riders r ON r.id=a.rider_id JOIN orders o ON o.id=a.order_id
+ WHERE a.state='ACTIVE' AND o.status='READY' AND r.last_seen_at<=statement_timestamp()-interval '60 seconds' ORDER BY r.last_seen_at,a.id LIMIT 64)`)
 	if err != nil {
 		return err
 	}

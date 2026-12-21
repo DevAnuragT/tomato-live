@@ -53,6 +53,9 @@ func (a *App) ETA(ctx context.Context, id, order string) (int, error) {
 	if err := a.DB.QueryRow(ctx, "SELECT route,lat,lng,speed_kmh FROM riders WHERE id=$1", id).Scan(&path, &from.Lat, &from.Lng, &speed); err != nil {
 		return 0, err
 	}
+	return a.etaFor(ctx, from, path, speed, order)
+}
+func (a *App) etaFor(ctx context.Context, from Point, path []stop, speed float64, order string) (int, error) {
 	for i, s := range path {
 		if s.Order == order && s.Kind == "dropoff" {
 			return a.estimate(ctx, from, path[:i+1], speed), nil

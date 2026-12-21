@@ -1,0 +1,30 @@
+{
+  "api_image": "sha256:eb677e12a9d5562caccdfbac25cae4e9d60ae33984fde34a8c41cc69718d6ed0",
+  "database": {
+    "riders": 100,
+    "committed_pings": 200,
+    "min_pings_per_rider": 2,
+    "offered": 5,
+    "delivered": 5,
+    "unpaid": 0,
+    "assignment_count": 5,
+    "distinct_assigned": 5,
+    "invalid_windows": 0,
+    "offer_ms_p50_p95_p99": [
+      49.017,
+      70.2102,
+      71.99484
+    ],
+    "batches": 0,
+    "baseline_km": null,
+    "planned_km": null,
+    "invalid_history": 0
+  },
+  "cutoff": {
+    "create": 5,
+    "READY": 5,
+    "accept": 3,
+    "DELIVERED": 0
+  },
+  "completed": 5
+}

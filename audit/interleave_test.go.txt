@@ -1,0 +1,78 @@
+package app
+
+import (
+	"context"
+	"errors"
+	"github.com/jackc/pgx/v5/pgconn"
+	"testing"
+)
+
+// Force a legal interleaving between the two actual reads in track().
+// Only the fixture builder is shared with repository tests.
+func TestAuditSplitSnapshot(t *testing.T) {
+	f := newFleet(t, 1)
+	id := f.value("select id from orders")
+	customer := Actor{f.value("select customer_id from orders"), "customer"}
+	r := f.add(0, 1)
+	f.must(f.processOne(f.ctx))
+	f.call(r, "/offers/"+f.value("select id from offers")+"/accept", "", 200)
+	s, err := f.readSnapshot(f.ctx, customer, id)
+	f.must(err)
+	before, err := f.ETA(f.ctx, r, id)
+	f.must(err)
+	f.call(r, "/location", `{"lat":0.02,"lng":0}`, 200)
+	f.addETA(f.ctx, &s)
+	fresh, err := f.readSnapshot(f.ctx, customer, id)
+	f.must(err)
+	f.addETA(f.ctx, &fresh)
+	t.Logf("before ETA %d, old snapshot lat %.3f heartbeat %d returned ETA %d, new snapshot lat %.3f heartbeat %d ETA %d", before, s.Location.Lat, s.Heartbeat, *s.ETA, fresh.Location.Lat, fresh.Heartbeat, *fresh.ETA)
+	if before != *s.ETA {
+		t.Error("the old frame carries a new ETA")
+	}
+}
+
+// Direct DB integrity probe inside an uncommitted transaction.
+func TestAuditIndependentSlots(t *testing.T) {
+	f := newFleet(t, 2)
+	r := f.add(0, 1)
+	tx, e := f.DB.Begin(f.ctx)
+	f.must(e)
+	defer tx.Rollback(context.Background())
+	_, e = tx.Exec(f.ctx, `WITH repeated AS (
+ INSERT INTO offers(order_id,rider_id,status,expires_at)
+ SELECT id,$1,'ACCEPTED',now()+interval '30s' FROM orders RETURNING *)
+ INSERT INTO assignments(order_id,rider_id,offer_id)
+ SELECT order_id,rider_id,id FROM repeated`, r)
+	if e != nil {
+		var pg *pgconn.PgError
+		if !errors.As(e, &pg) || (pg.Code != "23514" && pg.Code != "23505") {
+			t.Fatal(e)
+		}
+		t.Log(e)
+		return
+	}
+	var cap, n, active int
+	f.must(tx.QueryRow(f.ctx, "SELECT capacity,active_count,(SELECT count(*) FROM assignments WHERE rider_id=riders.id AND state='ACTIVE') FROM riders").Scan(&cap, &active, &n))
+	if n > cap {
+		t.Errorf("SQL admitted %d active rows for capacity %d, stored count %d", n, cap, active)
+	}
+}
+
+// Isolate the partial unique index without violating the offer_id key.
+func TestAuditDistinctOfferUniqueness(t *testing.T) {
+	f := newFleet(t, 1)
+	r := f.add(0, 1)
+	tx, e := f.DB.Begin(f.ctx)
+	f.must(e)
+	defer tx.Rollback(context.Background())
+	_, e = tx.Exec(f.ctx, `WITH repeated AS (
+ INSERT INTO offers(order_id,rider_id,status,expires_at)
+ SELECT id,$1,'ACCEPTED',now()+interval '30s' FROM orders,generate_series(1,2) RETURNING *)
+ INSERT INTO assignments(order_id,rider_id,offer_id)
+ SELECT order_id,rider_id,id FROM repeated`, r)
+	var pg *pgconn.PgError
+	if !errors.As(e, &pg) || pg.Code != "23505" || pg.ConstraintName != "one_active" {
+		t.Fatalf("expected one_active, got %v", e)
+	}
+	t.Log(e)
+}

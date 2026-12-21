@@ -1,0 +1,8 @@
+{
+  "first_tie_by_id": true,
+  "outside_3km_excluded": true,
+  "within_3km_after_full": true,
+  "first_429": 121,
+  "successful_repeated_accepts": 32,
+  "active_reserved_peak_assignments_parked": "1|2|1|1|8"
+}

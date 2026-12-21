@@ -58,7 +58,7 @@ func (a *locationIngest) persist(ctx context.Context, p *geoPoint, speed *float6
 	case <-ctx.Done():
 		return ctx.Err()
 	}
-	return a.DB.QueryRow(ctx, heartbeatSQL, p.ID, p.Lat, p.Lng, speed, client).Scan(&p.Seen)
+	return a.DB.QueryRow(ctx, heartbeatSQL, p.ID, p.Lat, p.Lng, speed, client).Scan(&p.Seen, nil)
 }
 
 func (a *locationIngest) handle(w http.ResponseWriter, r *http.Request) {

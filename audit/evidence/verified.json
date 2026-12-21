@@ -1,0 +1,38 @@
+{
+  "200": {
+    "responses_by_window_end": {
+      "create": 200,
+      "READY": 200,
+      "accept": 195,
+      "DELIVERED": 170
+    },
+    "invalid_or_missing_histories": 0
+  },
+  "300": {
+    "responses_by_window_end": {
+      "create": 300,
+      "READY": 300,
+      "accept": 298,
+      "DELIVERED": 285
+    },
+    "invalid_or_missing_histories": 0
+  },
+  "cold-200": {
+    "responses_by_window_end": {
+      "create": 200,
+      "READY": 200,
+      "accept": 195,
+      "DELIVERED": 170
+    },
+    "invalid_or_missing_histories": 0
+  },
+  "cold-300": {
+    "responses_by_window_end": {
+      "create": 300,
+      "READY": 300,
+      "accept": 298,
+      "DELIVERED": 285
+    },
+    "invalid_or_missing_histories": 0
+  }
+}

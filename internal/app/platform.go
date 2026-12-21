@@ -24,9 +24,11 @@ type App struct {
 	Redis                    *redis.Client
 	JWTSecret, WebhookSecret string
 	Eval                     bool
+	BehindEdge               bool
 	RadiusKM                 float64
 	limits                   limiter
 	routing                  routerCache
+	watches                  watchSet
 }
 type Actor struct{ ID, Role string }
 type Point struct {
@@ -39,6 +41,9 @@ func (a *App) Auth(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		actor, err := a.Authenticate(r)
 		if err != nil {
+			if !a.charge(w, r, a.peer(r), "failed-auth", 120, 1) {
+				return
+			}
 			reject(w, r, err)
 			return
 		}
@@ -146,4 +151,18 @@ func (a *App) Handler() http.Handler {
 	a.Realtime(r)
 	a.operations(r)
 	return r
+}
+
+// Pin a database to one trust domain, including simultaneous first startup.
+func (a *App) CheckEnvironment(ctx context.Context) error {
+	var mode bool
+	err := a.DB.QueryRow(ctx, `INSERT INTO service_environment VALUES(true,$1)
+ ON CONFLICT(singleton) DO UPDATE SET evaluation=service_environment.evaluation RETURNING evaluation`, a.Eval).Scan(&mode)
+	if err != nil {
+		return err
+	}
+	if mode != a.Eval {
+		return errors.New("evaluation and normal operation require separate databases")
+	}
+	return nil
 }

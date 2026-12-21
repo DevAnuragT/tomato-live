@@ -28,9 +28,9 @@ func (s snapshot) reason() string {
 		if !s.pending && s.waiting {
 			return "NO_AVAILABLE_RIDER"
 		}
-	case s.overdue && (s.Status == "ACCEPTED" || s.Status == "PLACED"):
+	case s.overdue && s.latePrep:
 		return "RESTAURANT_DELAY"
-	case s.overdue:
+	case s.overdue && s.Status == "PICKED_UP" && s.lateDelivery:
 		return "DELIVERY_DELAY"
 	}
 	return "UNKNOWN"
@@ -52,7 +52,25 @@ var toolNames = map[string]string{
 	"get_tracking_eta":  "Locate the order or estimate arrival.",
 	"get_delay_reason":  "Explain why an order is late.",
 }
-var sensitive = regexp.MustCompile(`(?i)[a-z0-9._%+\-]+@[a-z0-9.\-]+|[a-f0-9-]{16,}|[0-9]+|bearer\s+\S+`)
+
+// Allow only non-identifying intent words. Names, addresses, credentials,
+// coordinates and arbitrary instructions never go into the provider message.
+var intentWords = regexp.MustCompile(`[\p{L}\p{N}_]+`)
+
+func modelQuestion(q string) string {
+	var terms []string
+	for _, word := range intentWords.FindAllString(strings.ToLower(q), -1) {
+		switch word {
+		case "where", "is", "my", "order", "why", "it", "late", "delayed", "delay", "when", "will", "arrive", "eta", "status", "tracking", "track", "delivery", "payment", "paid", "assigned", "rider", "location", "dispatch", "how", "long", "taking", "has", "been", "time", "reason", "for", "the":
+			terms = append(terms, word)
+		}
+	}
+	if len(terms) == 0 {
+		return "order status"
+	}
+	return strings.Join(terms, " ") + "?"
+}
+
 var modelSlots = make(chan struct{}, 8)
 var modelHTTP = &http.Client{Timeout: 3 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 
@@ -78,7 +96,7 @@ func selectTool(ctx context.Context, q string) string {
 	}
 	messages := []map[string]string{
 		{"role": "system", "content": "Respond only with a single <tool_call> JSON function call </tool_call>. Call get_tracking_eta for location and get_delay_reason for lateness. No arguments or explanation."},
-		{"role": "user", "content": sensitive.ReplaceAllString(q, "[redacted]")},
+		{"role": "user", "content": modelQuestion(q)},
 	}
 	base = strings.TrimRight(base, "/")
 	native := strings.HasSuffix(base, "/api")
@@ -197,6 +215,9 @@ func (a *App) runTool(w http.ResponseWriter, r *http.Request, id, tool, source s
 	answer := "Order status is " + s.Status + "."
 	switch tool {
 	case "get_delay_reason":
+		if reason == "UNKNOWN" && s.overdue && s.Status != "CANCELLED" && s.Status != "DELIVERED" {
+			answer += " The promised time has passed."
+		}
 		answer += " " + explanations[reason]
 	case "get_order_status":
 		if s.paid {
@@ -206,6 +227,9 @@ func (a *App) runTool(w http.ResponseWriter, r *http.Request, id, tool, source s
 		if s.Rider != nil {
 			answer += " A rider is assigned."
 			if s.Stale {
+				if reason == "UNKNOWN" && s.overdue && s.Status != "CANCELLED" && s.Status != "DELIVERED" {
+					answer += " The promised time has passed."
+				}
 				answer += " " + explanations[reason]
 			} else if tool == "get_tracking_eta" {
 				answer += fmt.Sprintf(" Latest rider coordinates are %.5f, %.5f.", s.Location.Lat, s.Location.Lng)

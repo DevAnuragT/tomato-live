@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
@@ -86,6 +87,7 @@ func (a *App) createOrder(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Restaurant  string      `json:"restaurant_id"`
 		Total       int64       `json:"total"`
+		Promised    *time.Time  `json:"promised_at,omitempty"`
 		Destination *orderPoint `json:"delivery_location"`
 	}
 	if err := decode(r, &req); err != nil {
@@ -97,6 +99,14 @@ func (a *App) createOrder(w http.ResponseWriter, r *http.Request) {
 		reject(w, r, fail(400, "INVALID_ORDER", "Invalid restaurant_id, total or delivery_location"))
 		return
 	}
+	if req.Promised != nil {
+		d := req.Promised.UTC()
+		if d.Year() < 1970 || d.Year() > 9999 {
+			reject(w, r, fail(400, "INVALID_DATE", "Invalid promised_at"))
+			return
+		}
+		req.Promised = &d
+	}
 	canonical, _ := json.Marshal(req)
 	hash := fmt.Sprintf("%x", sha256.Sum256(canonical))
 	var destination orderPoint
@@ -107,10 +117,10 @@ func (a *App) createOrder(w http.ResponseWriter, r *http.Request) {
 	var o orderView
 	var created bool
 	err := a.transaction(ctx, func(tx pgx.Tx) error {
-		tag, err := tx.Exec(ctx, `INSERT INTO orders(customer_id,restaurant_id,total,pickup_lat,pickup_lng,dropoff_lat,dropoff_lng,idempotency_key,request_hash)
- SELECT c.id,s.id,$3,s.lat,s.lng,COALESCE($4,c.lat),COALESCE($5,c.lng),$6,$7
+		tag, err := tx.Exec(ctx, `INSERT INTO orders(customer_id,restaurant_id,total,pickup_lat,pickup_lng,dropoff_lat,dropoff_lng,idempotency_key,request_hash,promised_at)
+ SELECT c.id,s.id,$3,s.lat,s.lng,COALESCE($4,c.lat),COALESCE($5,c.lng),$6,$7,$8
  FROM actors c,actors s WHERE c.id=$1 AND c.role='customer' AND s.id=$2 AND s.role='restaurant'
- ON CONFLICT(customer_id,idempotency_key) DO NOTHING`, actor.ID, req.Restaurant, req.Total, destination.Lat, destination.Lng, key, hash)
+ ON CONFLICT(customer_id,idempotency_key) DO NOTHING`, actor.ID, req.Restaurant, req.Total, destination.Lat, destination.Lng, key, hash, req.Promised)
 		if err != nil {
 			return err
 		}
@@ -215,7 +225,7 @@ func (a *App) transition(w http.ResponseWriter, r *http.Request) {
 func applyTransition(ctx context.Context, tx pgx.Tx, id, next string, actor Actor) error {
 	switch next {
 	case "READY":
-		if _, err := tx.Exec(ctx, "INSERT INTO jobs(order_id) VALUES($1)", id); err != nil {
+		if err := enqueue(ctx, tx, id); err != nil {
 			return err
 		}
 	case "CANCELLED", "PICKED_UP", "DELIVERED":

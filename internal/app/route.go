@@ -43,7 +43,7 @@ func plan(ctx context.Context, tx pgx.Tx, id, order string) error {
 		return err
 	}
 	extra := []stop{{order, "pickup", p}, {order, "dropoff", d}}
-	return saveRoute(ctx, tx, id, append(path, extra...))
+	return insertRoute(ctx, tx, id, from, speed, path, extra)
 }
 
 type routerCache struct{}

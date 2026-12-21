@@ -81,6 +81,7 @@ func main() {
 		port = "8080"
 	}
 	server := &http.Server{Addr: ":" + port, Handler: a.Handler(), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, IdleTimeout: 65 * time.Second, MaxHeaderBytes: 32768, BaseContext: func(net.Listener) context.Context { return ctx }}
+	go a.Forecast(ctx)
 	done := make(chan struct{})
 	go func() { defer close(done); a.Workers(ctx) }()
 	go func() {

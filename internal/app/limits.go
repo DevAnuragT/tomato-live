@@ -2,10 +2,10 @@ package app
 
 import (
 	"context"
+	"github.com/go-chi/chi/v5"
 	"github.com/redis/go-redis/v9"
 	"net"
 	"net/http"
-	"strings"
 	"sync"
 	"time"
 )
@@ -79,11 +79,8 @@ func (a *App) allow(w http.ResponseWriter, r *http.Request, id string) bool {
 	return false
 }
 func chiPath(r *http.Request) string {
-	parts := strings.Split(r.URL.Path, "/")
-	for i, p := range parts {
-		if validID(p) {
-			parts[i] = "{id}"
-		}
+	if c := chi.RouteContext(r.Context()); c != nil && c.RoutePattern() != "" {
+		return c.RoutePattern()
 	}
-	return strings.Join(parts, "/")
+	return r.URL.Path
 }

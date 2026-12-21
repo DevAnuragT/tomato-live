@@ -51,7 +51,10 @@ func wake(ctx context.Context, tx pgx.Tx, rider string) error {
 	return err
 }
 
-type job struct{ id, token string }
+type job struct {
+	id, token string
+	initialKM float64
+}
 
 func (a *App) processOne(ctx context.Context) error {
 	var j job
@@ -73,7 +76,7 @@ func (a *App) processOne(ctx context.Context) error {
 		}
 		var round int
 		// Claiming doesn't lock orders. Hold the matching lease until the business commit.
-		if err := tx.QueryRow(ctx, "SELECT attempt_round FROM jobs WHERE order_id=$1 AND lease_token=$2 AND lease_until>clock_timestamp() FOR UPDATE", j.id, j.token).Scan(&round); err != nil {
+		if err := tx.QueryRow(ctx, "SELECT attempt_round,initial_km FROM jobs WHERE order_id=$1 AND lease_token=$2 AND lease_until>clock_timestamp() FOR UPDATE", j.id, j.token).Scan(&round, &j.initialKM); err != nil {
 			return err
 		}
 		var assigned bool
@@ -120,14 +123,24 @@ func (j job) reschedule(ctx context.Context, tx pgx.Tx, due any) error {
 func (a *App) reserve(ctx context.Context, tx pgx.Tx, j job, lat, lng float64, round int) error {
 	var rider string
 	var heartbeat int64
-	err := tx.QueryRow(ctx, `SELECT id,heartbeat_version FROM (
- SELECT id,heartbeat_version,12742*asin(sqrt(least(1,
+	err := tx.QueryRow(ctx, `WITH RECURSIVE search(radius,id,heartbeat_version) AS (
+ -- Seed the first pass without a candidate. Each iteration expands only after
+ -- exhausting all eligible candidates in the previous radius, in one snapshot.
+ SELECT 0::float8,NULL::uuid,NULL::bigint
+ UNION ALL
+ SELECT bound.radius,c.id,c.heartbeat_version FROM search s
+ CROSS JOIN LATERAL (SELECT least($3::float8,CASE WHEN s.radius=0 THEN greatest(.5,$6::float8) ELSE 2*s.radius END) AS radius) bound
+ LEFT JOIN LATERAL (
+ SELECT nearby.id,nearby.heartbeat_version FROM (
+ SELECT r.id,r.heartbeat_version,12742*asin(sqrt(least(1,
  power(sin(radians(lat-$1)/2),2)+cos(radians(lat))*cos(radians($1))*power(sin(radians(lng-$2)/2),2)
  ))) AS distance FROM riders r
- WHERE lat BETWEEN $1::float8-$3::float8/110 AND $1+$3/110
+ WHERE lat BETWEEN $1::float8-bound.radius/110 AND $1+bound.radius/110
  AND active_count+reserved_count<capacity AND last_seen_at>statement_timestamp()-interval '60 seconds'
  AND NOT EXISTS(SELECT 1 FROM offers WHERE order_id=$4 AND rider_id=r.id AND attempt_round=$5)
- ) nearby WHERE distance<=$3 ORDER BY distance,id LIMIT 1`, lat, lng, a.RadiusKM, j.id, round).Scan(&rider, &heartbeat)
+ ) nearby WHERE distance<=bound.radius ORDER BY distance,id LIMIT 1
+ ) c ON true WHERE s.id IS NULL AND s.radius<$3
+ ) SELECT id,heartbeat_version FROM search WHERE id IS NOT NULL`, lat, lng, a.RadiusKM, j.id, round, j.initialKM).Scan(&rider, &heartbeat)
 	if errors.Is(err, pgx.ErrNoRows) {
 		// After exhausting this round, cool down before allowing another attempt.
 		_, err = tx.Exec(ctx, `UPDATE jobs SET attempts=attempts+1,lease_until=NULL,lease_token=NULL,

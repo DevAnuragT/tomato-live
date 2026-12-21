@@ -189,3 +189,98 @@ func TestDispatchWallClock(t *testing.T) {
 	f.assert("active_count=1 AND reserved_count=0 FROM riders WHERE id=$1", near)
 	f.call(near, "/offers/"+first+"/accept", "", 200)
 }
+
+func TestDispatchDuplicateWakeAndRadius(t *testing.T) {
+	f := newFleet(t, 1)
+	r := f.add(.021, 1) // ~2.34 km, outside the initial 500m.
+	f.add(.024, 1)
+	f.exec("UPDATE riders SET last_seen_at=clock_timestamp()-interval '59 seconds' WHERE id=$1", r)
+	f.must(f.processOne(f.ctx))
+	f.assert("rider_id=$1 FROM offers", r)
+	f.exec("UPDATE riders SET last_seen_at=clock_timestamp()")
+	f.batch(100, func() {
+		if _, err := f.DB.Exec(f.ctx, "INSERT INTO jobs(order_id) SELECT id FROM orders ON CONFLICT DO NOTHING"); err != nil {
+			t.Error(err)
+		}
+		if err := f.processOne(f.ctx); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			t.Error(err)
+		}
+	})
+	f.assert("count(*)=1 FROM offers")
+	f.assert("sum(reserved_count)=1 FROM riders")
+	f.exec("UPDATE jobs SET run_at=clock_timestamp(),initial_km=2")
+	f.must(f.processOne(f.ctx)) // a spurious early delivery must not shorten the window
+	f.assert("run_at=expires_at FROM jobs JOIN offers USING(order_id)")
+	f.assert("status='PENDING' FROM offers")
+}
+
+func TestDispatchBackpressureAndRedisLoss(t *testing.T) {
+	f := newFleet(t, 2)
+	r := f.add(.001, 1)
+	f.add(.04, 1)
+	f.must(f.Redis.Close()) // local client only, no shared service interruption
+	f.call(r, "/location", `{"lat":0,"lng":0}`, 200)
+	f.must(f.processOne(f.ctx))
+	f.must(f.processOne(f.ctx))
+	f.assert("count(*)=1 FROM jobs WHERE attempts=1 AND run_at>clock_timestamp()")
+	offer := f.value("SELECT id FROM offers")
+	f.call(r, "/offers/"+offer+"/accept", "", 200)
+	order := f.value("SELECT order_id FROM offers")
+	for _, status := range []string{"PICKED_UP", "DELIVERED"} {
+		f.call(r, "/api/orders/"+order+"/status", fmt.Sprintf(`{"status":"%s"}`, status), 200)
+	}
+	f.assert("run_at<=clock_timestamp() FROM jobs")
+	f.must(f.processOne(f.ctx))
+	f.assert("reserved_count=1 AND active_count=0 FROM riders WHERE id=$1", r)
+	f.assert("count(*)=1 FROM offers WHERE status='PENDING' AND order_id<>$1", order)
+}
+
+func TestDispatchOfflineAndHeartbeatRace(t *testing.T) {
+	f := newFleet(t, 1)
+	rider := f.add(.001, 1)
+	f.must(f.processOne(f.ctx))
+	f.exec("UPDATE riders SET last_seen_at=clock_timestamp()-interval '60 seconds'")
+	var wg sync.WaitGroup
+	wg.Go(func() {
+		if err := f.sweep(f.ctx); err != nil {
+			t.Error(err)
+		}
+	})
+	wg.Go(func() { f.call(rider, "/location", `{"lat":0,"lng":0}`, 200) })
+	wg.Wait()
+	f.assert("last_seen_at>clock_timestamp()-interval '60 seconds' FROM riders")
+	f.assert("reserved_count=(SELECT count(*) FROM offers WHERE status='PENDING') FROM riders")
+	f.assert("count(*)=1 FROM jobs")
+	f.assert("status IN ('PENDING','OFFLINE') FROM offers")
+}
+
+func TestDispatchExpiryVsCancellation(t *testing.T) {
+	f := newFleet(t, 1)
+	f.add(.001, 1)
+	f.must(f.processOne(f.ctx))
+	f.exec("UPDATE offers SET expires_at=clock_timestamp(); UPDATE jobs SET run_at=clock_timestamp()")
+	id := f.value("SELECT id FROM orders")
+	var wg sync.WaitGroup
+	wg.Go(func() {
+		if err := f.processOne(f.ctx); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			t.Error(err)
+		}
+	})
+	wg.Go(func() {
+		err := f.transaction(f.ctx, func(tx pgx.Tx) error {
+			var restaurant string
+			if err := tx.QueryRow(f.ctx, "SELECT restaurant_id FROM orders WHERE id=$1 FOR UPDATE", id).Scan(&restaurant); err != nil {
+				return err
+			}
+			return applyTransition(f.ctx, tx, id, "CANCELLED", Actor{restaurant, "restaurant"})
+		})
+		if err != nil {
+			t.Error(err)
+		}
+	})
+	wg.Wait()
+	f.assert("status='CANCELLED' AND payment_status='REFUND_PENDING' FROM orders")
+	f.assert("reserved_count=0 AND active_count=0 FROM riders")
+	f.assert("count(*)=0 FROM jobs")
+	f.assert("status IN ('EXPIRED','CANCELLED') FROM offers")
+}

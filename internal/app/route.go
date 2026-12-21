@@ -46,8 +46,6 @@ func plan(ctx context.Context, tx pgx.Tx, id, order string) error {
 	return insertRoute(ctx, tx, id, from, speed, path, extra)
 }
 
-type routerCache struct{}
-
 func (a *App) ETA(ctx context.Context, id, order string) (int, error) {
 	var path []stop
 	var from Point
@@ -55,13 +53,10 @@ func (a *App) ETA(ctx context.Context, id, order string) (int, error) {
 	if err := a.DB.QueryRow(ctx, "SELECT route,lat,lng,speed_kmh FROM riders WHERE id=$1", id).Scan(&path, &from.Lat, &from.Lng, &speed); err != nil {
 		return 0, err
 	}
-	var seconds float64
-	for _, s := range path {
-		seconds += 30 + 3600*1.3*km(from, s.Point)/max(5, min(60, speed))
+	for i, s := range path {
 		if s.Order == order && s.Kind == "dropoff" {
-			return int(math.Ceil(seconds)), nil
+			return a.estimate(ctx, from, path[:i+1], speed), nil
 		}
-		from = s.Point
 	}
 	return 0, pgx.ErrNoRows
 }

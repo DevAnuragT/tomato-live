@@ -182,6 +182,11 @@
                     "example": 49900,
                     "description": "Minor currency units"
                   },
+                  "promised_at": {
+                    "type": "string",
+                    "format": "date-time",
+                    "description": "Optional promised delivery deadline in RFC3339"
+                  },
                   "delivery_location": {
                     "$ref": "#/components/schemas/Point"
                   }

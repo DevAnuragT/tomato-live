@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"sync"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -68,28 +69,65 @@ func (a *App) addETA(ctx context.Context, s *snapshot) {
 	}
 }
 
-var streams = make(chan struct{}, 512)
+const actorStreamLimit = 8
+
+var streams = struct {
+	sync.Mutex
+	total   int
+	byActor map[string]int
+}{byActor: make(map[string]int)}
+
+func reserveStream(id string) error {
+	streams.Lock()
+	defer streams.Unlock()
+	if streams.byActor[id] >= actorStreamLimit {
+		return fail(429, "STREAM_LIMIT", "Close a tracking connection before opening another")
+	}
+	if streams.total >= 512 {
+		return fail(503, "BUSY", "Tracking at capacity")
+	}
+	streams.byActor[id]++
+	streams.total++
+	return nil
+}
+
+func releaseStream(id string) {
+	streams.Lock()
+	defer streams.Unlock()
+	streams.total--
+	streams.byActor[id]--
+	if streams.byActor[id] == 0 {
+		delete(streams.byActor, id)
+	}
+}
 
 func (a *App) track(w http.ResponseWriter, r *http.Request) {
-	ctx, actor, id := r.Context(), current(r), param(r, "id")
+	ctx, cancel := context.WithTimeout(r.Context(), time.Hour)
+	defer cancel()
+	actor, id := current(r), param(r, "id")
 	s, err := a.readSnapshot(ctx, actor, id)
 	if err != nil {
 		reject(w, r, err)
 		return
 	}
-	select {
-	case streams <- struct{}{}:
-		defer func() { <-streams }()
-	default:
-		reject(w, r, fail(503, "BUSY", "Tracking at capacity"))
+	if err := reserveStream(actor.ID); err != nil {
+		w.Header().Set("Retry-After", "5")
+		reject(w, r, err)
 		return
 	}
+	defer releaseStream(actor.ID)
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Cache-Control", "private, no-store, no-transform")
 	w.Header().Set("X-Accel-Buffering", "no")
 	rc := http.NewResponseController(w)
 	defer rc.SetWriteDeadline(time.Time{})
 	write := func(frame string) bool {
+		if ctx.Err() != nil {
+			return false
+		}
+		if _, err := a.Authenticate(r); err != nil {
+			return false
+		}
 		_ = rc.SetWriteDeadline(time.Now().Add(4 * time.Second))
 		_, err := fmt.Fprint(w, frame)
 		return err == nil && rc.Flush() == nil
@@ -117,6 +155,9 @@ func (a *App) track(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		case <-tick.C:
+			if _, err := a.Authenticate(r); err != nil {
+				return
+			}
 			next, err := a.readSnapshot(ctx, actor, id)
 			if err != nil {
 				return

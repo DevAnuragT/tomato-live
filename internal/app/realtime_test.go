@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/golang-jwt/jwt/v5"
 	"github.com/google/uuid"
 )
 
@@ -195,4 +196,83 @@ func TestLiveSupport(t *testing.T) {
 	if f.ask("Why is my order late?", "model") != "get_delay_reason" {
 		t.Fatal("wrong reason tool")
 	}
+}
+
+// Simulate a blocked socket without depending on OS TCP buffer sizes.
+type slowStream struct {
+	*httptest.ResponseRecorder
+	deadline time.Time
+	blocked  chan time.Time
+	unblock  chan struct{}
+}
+
+func (w *slowStream) SetWriteDeadline(d time.Time) error {
+	w.deadline = d
+	return nil
+}
+
+func (w *slowStream) Write(b []byte) (int, error) {
+	w.blocked <- w.deadline
+	select {
+	case <-w.unblock:
+	case <-time.After(time.Until(w.deadline)):
+	}
+	return 0, os.ErrDeadlineExceeded
+}
+
+func TestSlowSubscriber(t *testing.T) {
+	f := makeTrackFixture(t)
+	req := httptest.NewRequest("GET", "/api/orders/"+f.id+"/track", nil)
+	req.Header.Set("Authorization", "Bearer "+f.owner)
+	w := &slowStream{httptest.NewRecorder(), time.Time{}, make(chan time.Time, 1), make(chan struct{})}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		f.Handler().ServeHTTP(w, req)
+	}()
+	select {
+	case d := <-w.blocked:
+		if d.Before(time.Now()) || time.Until(d) > 4*time.Second {
+			t.Fatal("invalid slow stream deadline")
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("did not enter slow write")
+	}
+	for i := 1; i < actorStreamLimit; i++ {
+		f.request(f.owner, "", 200)
+	}
+	if f.request(f.owner, "", 429).Header.Get("Retry-After") == "" {
+		t.Fatal("missing retry delay")
+	}
+	f.exec("UPDATE orders SET status='CANCELLED' WHERE id=$1", f.id)
+	close(w.unblock)
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("slow connection never released")
+	}
+	b, err := io.ReadAll(f.request(f.owner, "", 200).Body)
+	if err != nil || !strings.Contains(string(b), `"status":"CANCELLED"`) {
+		t.Fatalf("missed final state on reconnect %s %v", b, err)
+	}
+}
+
+func TestStreamExpiry(t *testing.T) {
+	f := makeTrackFixture(t)
+	var id string
+	if err := f.DB.QueryRow(t.Context(), "SELECT customer_id FROM orders WHERE id=$1", f.id).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(2 * time.Second).Truncate(time.Second)
+	token, err := jwt.NewWithClaims(jwt.SigningMethodHS256, actorClaims{jwt.RegisteredClaims{
+		Subject: id, Issuer: "tomato-live", ExpiresAt: jwt.NewNumericDate(deadline),
+	}, "customer"}).SignedString([]byte(f.JWTSecret))
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := io.ReadAll(f.request(token, "", 200).Body)
+	if err != nil || !strings.Contains(string(b), "event: snapshot") || time.Now().Before(deadline) || time.Since(deadline) > time.Second {
+		t.Fatalf("stream expiration error %q %v", b, err)
+	}
+	f.request(token, "", 401)
 }

@@ -40,3 +40,32 @@ func TestSimultaneousRouteInsertions(t *testing.T) {
 		t.Fatal("duplicate assignment")
 	}
 }
+
+// Drop the actual client connection after a reservation has been written but
+// before COMMIT. The durable lease remains, while all in-flight changes vanish.
+func TestLostWorkerConnection(t *testing.T) {
+	f := newFleet(t, 1)
+	f.add(.001, 1)
+	f.exec("UPDATE jobs SET lease_token=gen_random_uuid(),lease_until=clock_timestamp()+interval '5 seconds'")
+	j := job{id: f.value("SELECT order_id FROM jobs"), token: f.value("SELECT lease_token FROM jobs"), initialKM: .5}
+	conn, err := f.DB.Acquire(f.ctx)
+	f.must(err)
+	defer conn.Release()
+	tx, err := conn.Begin(f.ctx)
+	f.must(err)
+	_, err = tx.Exec(f.ctx, "SELECT id FROM orders FOR UPDATE; SELECT order_id FROM jobs FOR UPDATE")
+	f.must(err)
+	f.must(f.reserve(f.ctx, tx, j, 0, 0, 1))
+	var count int
+	f.must(tx.QueryRow(f.ctx, "SELECT count(*) FROM offers").Scan(&count))
+	if count != 1 {
+		t.Fatal(count)
+	}
+	f.must(conn.Conn().Close(f.ctx))
+	f.assert("count(*)=0 FROM offers")
+	f.assert("reserved_count=0 FROM riders")
+	f.exec("UPDATE jobs SET lease_until=now()-interval '1 second'")
+	f.must(f.processOne(f.ctx))
+	f.assert("count(*)=1 FROM offers WHERE status='PENDING'")
+	f.assert("reserved_count=1 FROM riders")
+}

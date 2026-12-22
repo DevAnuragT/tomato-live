@@ -1,0 +1,2 @@
+2026-12-22 01:52:59 +0530 Sleep               	Entering Sleep state due to 'Clamshell Sleep':TCPKeepAlive=active Using Batt (Charge:63%) 306 secs
+2026-12-22 01:58:05 +0530 DarkWake            	DarkWake from Deep Idle

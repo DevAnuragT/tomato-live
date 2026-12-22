@@ -20,7 +20,7 @@ from psycopg.rows import dict_row
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from benchmark_checks import provenance
 
-ROOT = Path("benchmarks/stress")
+ROOT = Path(os.getenv("STRESS_OUTPUT", "benchmarks/stress"))
 BASE = "http://localhost:58180"
 clock = time.monotonic
 

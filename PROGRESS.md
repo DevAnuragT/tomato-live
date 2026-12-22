@@ -1,4 +1,18 @@
 # Tomato Live implementation ledger
+
+## Current submission status · 22 December 2026
+
+**Start with [HANDOVER.md](HANDOVER.md).** Local implementation and regression checks are complete for this revision. Public submission remains open. The dated summary here supersedes the historical gate notes below. See the [latest review](TARGETED_REVIEW.md), [measured comparisons](benchmarks/target/comparison.json) and [A1 release instructions](deploy/a1/README.md).
+
+- All 17 earlier findings have remediation records in the [audit report](AUDIT_REPORT.md). This pass retained PostgreSQL ranking, nearest eligibility, transactional capacity and exact 30-second expiration. Repeated empty searches use jittered 2–2.4, 4–4.8 and 7–8 second intervals. Supply events still wake parked orders. Tests cover a missed wake, urgent FIFO beyond the 128-job wake limit and expiry after backoff.
+- Shared custody is required for batch savings. Tie-breaking minimizes worst added delay among equally short routes. Sequential assignments preserve capacity and nearest selection and carry separate risk warnings. They never count as optimized insertions.
+- The interrupted run coincided with a 306-second clamshell sleep. Regression checks cover suspended custody, freshness recovery and clock divergence. A timing error in the surge probe was corrected by seeding final positions and checking the nearest rider again with both slots free.
+- Both bursts reached 200/200 slots and delivered 220/220 and 300/300. Empty searches declined by 47.01% and 35.71%. Assignment p95 moved in opposite directions. All cold and warm standard profiles drained without recorded request errors. Cold 200 location p95 was 54.87 ms and 40.00 ms on repeat, so the 50 ms target is not consistently verified.
+- A fresh export of the staged files matched the benchmark API input manifest. Build, vet, gofmt, 46 Go race tests with live local provider and audit overlay, five Python tests, OpenAPI, Caddy validation and the live API smoke check passed. The final smoke observed reoffer in 30.122 s. The earlier [ARM64 HTTPS rehearsal](benchmarks/target/local-https.json) used local Caddy TLS and Ollama. Restart checks restored all four services and persisted the order.
+- **Pending in priority order** — confirm official release eligibility and permission before any visibility change. Obtain the approved Oracle Always Free A1 Ubuntu address, registered DuckDNS hostname and secure Gemini configuration. Deploy the isolated evaluation stack and verify every mandatory operation through external HTTPS, including genuine Flash-Lite tool calls. Rerun the simulator profiles and prepare the submission. Keep the repository private until authorized. No resources have been provisioned and no public verification has occurred.
+
+## Historical implementation notes
+
 ## G0 • contract audit
 00 governs. No official supplemental examples, deployment destination, unlock timestamp or operator credentials provided. Use 01 proposed bodies, integer minor units, R/W permissions, cancellation, 409 replay, 300s tolerance, seeded online actors. Geo latitude ±85.05. No deadline inferred from ETA. DB-authoritative exact spherical ranking in a bounding box up to 3km (equivalent to exhausting concentric rings), Redis acceleration optional. No parallel offers or score overrides. Durability via order event journal and snapshot catch-up. Key risks are stale cache, clock after lock waits, replay, counter drift, paid cancellation and route changes during acceptance.
 

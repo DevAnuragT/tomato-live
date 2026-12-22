@@ -66,3 +66,11 @@ docker compose down
 ```
 
 Each queues query returns a single-element array on its respective database. The report saves the object inside as queues220.json or queues300.json. Compose down leaves the named data volumes for inspection. Only use results from a successful process exit. An interrupted driver may leave undelivered orders, jobs and outstanding reservations. Use a fresh volume on retry.
+
+## Comparing the targeted revision
+
+Export `STRESS_OUTPUT=benchmarks/target` and create that directory to keep the original baseline. Change the fleet marker check to use `"$STRESS_OUTPUT/fleet.json"`. Use a fresh directory if preserving both runs. After each burst and before bringing down the stack, run `psql -XAt -v ON_ERROR_STOP=1 -f scripts/stress/decision.sql` alongside queues.sql. Cohorts 19, 20 and 21 represent fleet, saturation and burst300. Count warnings separately by insertion type. The decision query assumes the completed workloads have one assignment per order and no revocations.
+
+Run `python -m unittest discover -s scripts/stress` for the clock regressions. During saturation, a divergence of at least five seconds between wall and monotonic elapsed time invalidates the sample and records clock_jump_s in the incomplete output. A device where both clocks advance during suspend can still trip the ordinary stale-ETA or timeout checks. Keep the lid open and disable idle sleep for the run. Do not disable the assertions or merge incomplete timings into a successful result.
+
+Compare the two successful directories from the repository root with `python3 scripts/stress/compare.py benchmarks/stress benchmarks/target`. The script checks the cohort parameters, expiries, deliveries, counter samples and assignment invariants, then reports measured retries and latency. The SQL park counter measures searches with no candidate. It excludes candidate recheck failures.

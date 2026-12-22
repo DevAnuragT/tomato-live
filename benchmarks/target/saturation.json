@@ -1,0 +1,315 @@
+{
+  "lat": 20.0,
+  "riders": 100,
+  "orders": 220,
+  "capacity": 2,
+  "seed": 42,
+  "build": {
+    "api_image": "sha256:08b400529b62579681e651e9ba253e234c5bf2152986f79ccee6d854b34086db",
+    "source_manifest_sha256": "d21080813ba62b3c3272a55ecd96a62d4f59147611144c911c2d358ea82d21d3",
+    "checkout_head": "fbbd11f948d4a7e8dd33d06dc07550a0db9a53cd",
+    "checkout_dirty": true
+  },
+  "ready_barrier_to_last_response_ms": 80.553,
+  "all_streams_resynced_s": 0.058,
+  "elapsed_s": 177.081,
+  "streams": {
+    "status_frames": {
+      "ACCEPTED": 220,
+      "READY": 783,
+      "PICKED_UP": 3898,
+      "DELIVERED": 220
+    },
+    "terminal": 220,
+    "saw_pickup": 220,
+    "multiple_positions": 220,
+    "min_versions": 14
+  },
+  "ignored": 20,
+  "sql": {
+    "saturation": {
+      "claim": {
+        "calls": 7974,
+        "rows": 1005,
+        "ms": 541.2,
+        "hits": 202598,
+        "wal": 655437,
+        "mean_ms": 0.0679
+      },
+      "inbox": {
+        "calls": 17609,
+        "rows": 1875,
+        "ms": 625.41,
+        "hits": 121355,
+        "wal": 11714,
+        "mean_ms": 0.0355
+      },
+      "heartbeat": {
+        "calls": 3600,
+        "rows": 3600,
+        "ms": 588.37,
+        "hits": 70038,
+        "wal": 1791421,
+        "mean_ms": 0.1634
+      },
+      "rank": {
+        "calls": 985,
+        "rows": 471,
+        "ms": 109.89,
+        "hits": 87928,
+        "wal": 6548,
+        "mean_ms": 0.1116
+      },
+      "stream_versions": {
+        "calls": 705,
+        "rows": 79497,
+        "ms": 765.94,
+        "hits": 447557,
+        "wal": 18420,
+        "mean_ms": 1.0864
+      },
+      "lock_candidate": {
+        "calls": 471,
+        "rows": 240,
+        "ms": 134.01,
+        "hits": 2577,
+        "wal": 23662,
+        "mean_ms": 0.2845
+      },
+      "forecast": {
+        "calls": 17,
+        "rows": 17846,
+        "ms": 42.62,
+        "hits": 5580,
+        "mean_ms": 2.5071
+      },
+      "snapshot": {
+        "calls": 4681,
+        "rows": 4681,
+        "ms": 860.86,
+        "hits": 233685,
+        "wal": 820,
+        "mean_ms": 0.1839
+      },
+      "park": {
+        "calls": 514,
+        "rows": 514,
+        "ms": 28.39,
+        "hits": 10992,
+        "wal": 299420,
+        "mean_ms": 0.0552
+      }
+    }
+  },
+  "fleet_at_drain": {
+    "online": 100,
+    "committed": 3700,
+    "min_pings": 37,
+    "max_pings": 37
+  },
+  "database": {
+    "orders": 220,
+    "delivered": 220,
+    "ready_span_s": 0.069,
+    "assigned": 220,
+    "distinct_orders": 220,
+    "offers": 240,
+    "expired": 20,
+    "outstanding": 0,
+    "bad_windows": 0,
+    "overlap": 0,
+    "bad_links": 0,
+    "peak_slots": 2,
+    "optimized": 12,
+    "late_risk": 102,
+    "bad_history": 0,
+    "first_offer_ms": [
+      174.46699999999998,
+      30152.458749999998,
+      73950.86190999999,
+      74268.651
+    ],
+    "assigned_ms": [
+      3609.5,
+      75640.42335,
+      93672.71728,
+      105850.577
+    ],
+    "response_s": [
+      2.86416,
+      20.184519049999995,
+      21.40965082,
+      21.754052
+    ],
+    "hold_s": [
+      75.0087295,
+      80.01027145,
+      80.01314214,
+      80.013974
+    ]
+  },
+  "samples": 349,
+  "peak": {
+    "active": 200,
+    "reserved": 199,
+    "occupied": 200,
+    "online": 100,
+    "bad": 0,
+    "waiting": 20,
+    "locks": 0
+  },
+  "min_online": 100,
+  "sampled_full_intervals_s": 71.82,
+  "completed": 220,
+  "http": {
+    "seed": {
+      "200": 1
+    },
+    "create": {
+      "201": 220
+    },
+    "payment": {
+      "200": 220
+    },
+    "ACCEPTED": {
+      "200": 220
+    },
+    "initial": {
+      "200": 100
+    },
+    "sse_open": {
+      "200": 220
+    },
+    "READY": {
+      "200": 220
+    },
+    "movement": {
+      "200": 3600
+    },
+    "inbox": {
+      "200": 17609
+    },
+    "accept": {
+      "200": 220
+    },
+    "PICKED_UP": {
+      "200": 220
+    },
+    "expired_accept": {
+      "409": 20
+    },
+    "sse_reconnect": {
+      "200": 220
+    },
+    "DELIVERED": {
+      "200": 220
+    }
+  },
+  "ms": {
+    "seed": {
+      "n": 1,
+      "p50": 21.271,
+      "p95": 21.271,
+      "p99": 21.271,
+      "max": 21.271
+    },
+    "create": {
+      "n": 220,
+      "p50": 3.281,
+      "p95": 9.168,
+      "p99": 11.971,
+      "max": 12.538
+    },
+    "payment": {
+      "n": 220,
+      "p50": 2.821,
+      "p95": 4.166,
+      "p99": 4.723,
+      "max": 11.698
+    },
+    "ACCEPTED": {
+      "n": 220,
+      "p50": 3.001,
+      "p95": 4.108,
+      "p99": 4.872,
+      "max": 11.851
+    },
+    "initial": {
+      "n": 100,
+      "p50": 17.946,
+      "p95": 22.169,
+      "p99": 22.783,
+      "max": 22.812
+    },
+    "sse_open": {
+      "n": 220,
+      "p50": 72.696,
+      "p95": 85.891,
+      "p99": 94.126,
+      "max": 95.145
+    },
+    "READY": {
+      "n": 220,
+      "p50": 41.458,
+      "p95": 59.277,
+      "p99": 61.495,
+      "max": 62.205
+    },
+    "movement": {
+      "n": 3600,
+      "p50": 2.177,
+      "p95": 3.504,
+      "p99": 5.697,
+      "max": 44.498
+    },
+    "inbox": {
+      "n": 17609,
+      "p50": 1.551,
+      "p95": 2.2,
+      "p99": 3.065,
+      "max": 19.77
+    },
+    "accept": {
+      "n": 220,
+      "p50": 4.916,
+      "p95": 8.922,
+      "p99": 12.395,
+      "max": 17.802
+    },
+    "snapshot_age": {
+      "n": 4217,
+      "p50": 2.677,
+      "p95": 7.426,
+      "p99": 10.479,
+      "max": 13.354
+    },
+    "PICKED_UP": {
+      "n": 220,
+      "p50": 3.923,
+      "p95": 5.944,
+      "p99": 6.823,
+      "max": 9.986
+    },
+    "expired_accept": {
+      "n": 20,
+      "p50": 2.497,
+      "p95": 3.639,
+      "p99": 3.683,
+      "max": 3.683
+    },
+    "sse_reconnect": {
+      "n": 220,
+      "p50": 44.392,
+      "p95": 53.337,
+      "p99": 56.085,
+      "max": 56.569
+    },
+    "DELIVERED": {
+      "n": 220,
+      "p50": 5.125,
+      "p95": 7.534,
+      "p99": 8.717,
+      "max": 11.422
+    }
+  }
+}

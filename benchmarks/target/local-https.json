@@ -1,0 +1,1 @@
+{"sse_ms_after_ping_response": [248.65, 243.51, 238.91, 239.99, 243.82], "observed_reoffer_s": 30.136, "tools": [["get_tracking_eta"], ["get_delay_reason"]], "support_sources": ["model", "model"], "admin_checked": true}

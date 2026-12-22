@@ -1,0 +1,93 @@
+name: tomato-a1
+
+x-service: &service
+  platform: linux/arm64
+  restart: unless-stopped
+  logging:
+    driver: local
+    options:
+      max-size: 10m
+      max-file: "3"
+
+x-check: &check
+  interval: 10s
+  timeout: 5s
+  retries: 6
+  start_period: 15s
+
+services:
+  db:
+    <<: *service
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set bootstrap password}
+      APP_PASSWORD: ${APP_PASSWORD:?set app password}
+      POSTGRES_DB: tomato
+    volumes:
+      - pg:/var/lib/postgresql/data
+      - ./init-db.sh:/docker-entrypoint-initdb.d/01-app.sh:ro
+    networks: [data]
+    healthcheck:
+      <<: *check
+      test: ["CMD-SHELL", 'PGPASSWORD="$$APP_PASSWORD" psql -h 127.0.0.1 -U tomato -d tomato -Atqc "SELECT 1" | grep -qx 1']
+  redis:
+    <<: *service
+    image: redis:7-alpine
+    environment:
+      REDISCLI_AUTH: ${REDIS_PASSWORD:?set redis password}
+    command: ["sh", "-ec", 'printf "requirepass %s\n" "$$REDISCLI_AUTH" | exec redis-server - --appendonly yes']
+    user: redis
+    volumes: [cache:/data]
+    networks: [data]
+    healthcheck:
+      <<: *check
+      test: ["CMD-SHELL", "redis-cli ping | grep -qx PONG"]
+  api:
+    <<: *service
+    build: ../..
+    depends_on:
+      db: {condition: service_healthy}
+      redis: {condition: service_healthy}
+    environment:
+      DATABASE_URL: postgres://tomato:${APP_PASSWORD:?}@db:5432/tomato?sslmode=disable
+      REDIS_URL: redis://:${REDIS_PASSWORD:?}@redis:6379/0
+      JWT_SECRET: ${JWT_SECRET:?set JWT signing secret}
+      PAYMENT_WEBHOOK_SECRET: ${PAYMENT_WEBHOOK_SECRET:?set evaluation fixture}
+      EVAL_ACTORS_ENABLED: ${EVAL_ACTORS_ENABLED:-false}
+      PRIVATE_CADDY_EDGE: "true"
+      LLM_BASE_URL: ${LLM_BASE_URL:?set Gemini endpoint}
+      LLM_MODEL: ${LLM_MODEL:?set Flash-Lite model}
+      LLM_API_KEY: ${LLM_API_KEY:?set provider key}
+    networks: [data,edge]
+    read_only: true
+    cap_drop: [ALL]
+    stop_grace_period: 20s
+    healthcheck:
+      <<: *check
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/readyz"]
+  edge:
+    <<: *service
+    image: caddy:2.10-alpine
+    depends_on:
+      api: {condition: service_healthy}
+    environment:
+      DOMAIN: ${DOMAIN:?set registered hostname}
+    ports: ["80:80", "443:443"]
+    networks: [edge]
+    volumes:
+      - ../Caddyfile:/etc/caddy/Caddyfile:ro
+      - certificates:/data
+      - settings:/config
+    healthcheck:
+      <<: *check
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:2019/config/"]
+
+networks:
+  data:
+    internal: true
+  edge: {}
+volumes:
+  pg:
+  cache:
+  certificates:
+  settings:

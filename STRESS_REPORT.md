@@ -1,5 +1,7 @@
 # Tomato Live · dispatch and tracking under load
 
+> **Historical baseline.** The [targeted follow-up](TARGETED_REVIEW.md) covers the revised retry and batching policies, identifies the host sleep behind the interrupted run and compares the same profiles. This baseline describes the earlier build.
+
 22 December 2026 · [Reproduction](scripts/stress/README.md) · [Raw measurements](benchmarks/stress/) · [Original brief](docs/problem-statement.md)
 
 **Keep PostgreSQL ranking and the strict offer policy.** At 3,000 active riders the spatial query averaged 0.934 ms during dispatch. Rider polling, exhausted slots and synchronized client arrivals produced much larger delays. The batching concern is real for ordinary sequential service. The optimized path has explicit safeguards, but the system cannot guarantee that every capacity assignment meets them. No production code, migrations, configuration defaults or concurrency rules changed in this review.

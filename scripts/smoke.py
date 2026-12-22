@@ -22,6 +22,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--base-url", default="http://localhost:8080")
     parser.add_argument("--require-model", action="store_true")
+    parser.add_argument("--verify-expiry", action="store_true",
+                        help="Let the nearest offer expire, then use the second rider")
     parser.add_argument("--lat", type=float, default=18.512)
     args = parser.parse_args()
     base = args.base_url.rstrip("/")
@@ -63,6 +65,10 @@ def main():
     actors = request("/api/eval/actors", body={
         "customers": 2, "riders": 2, "restaurants": 1, "rider_capacity": 2, "near": near,
     })
+    check(set(actors) == {"riders", "customers", "restaurants"}, "actor envelope")
+    for role, group in actors.items():
+        fields = {"id", "token", "capacity"} if role == "riders" else {"id", "token"}
+        check(all(set(actor) == fields for actor in group), "actor shape")
     customer, stranger = actors["customers"]
     rider, far = actors["riders"]
     restaurant, = actors["restaurants"]
@@ -113,6 +119,26 @@ def main():
     check(request(far_path + "/offers", far) == {"offers": []}, "unexpected second offer")
     accept = rider_path + "/offers/" + offer["offer_id"] + "/accept"
     request(accept, far, {}, (403, 404))
+    observed_gap = None
+    if args.verify_expiry:
+        start = time.monotonic()
+        time.sleep(27)
+        check(request(rider_path + "/offers", rider)["offers"] == [offer], "early expiry")
+        while time.monotonic() - start < 40:
+            other = request(far_path + "/offers", far)["offers"]
+            if other:
+                break
+            time.sleep(.25)
+        else:
+            raise SystemExit("Reoffer missing")
+        observed_gap = round(time.monotonic() - start, 3)
+        replacement, = other
+        check(replacement["order_id"] == oid and replacement["offer_id"] != offer["offer_id"],
+              "wrong replacement")
+        late = request(accept, rider, {}, (409,))
+        check(late["error"]["code"] == "OFFER_EXPIRED", "stale offer accepted")
+        rider, rider_path = far, far_path
+        accept = rider_path + "/offers/" + replacement["offer_id"] + "/accept"
     request(accept, rider, {})
     request(accept, rider, {})
 
@@ -141,7 +167,7 @@ def main():
     with request(path + "/track", customer, stream=True) as stream:
         check(frame(stream)["status"] == "PICKED_UP", "reconnect snapshot")
 
-    sources = []
+    sources, functions = [], []
     for q in ("Where is my order?", "Why is it late?"):
         body = {"order_id": oid, "question": q}
         request("/api/support/ask", stranger, body, (403, 404))
@@ -149,6 +175,7 @@ def main():
         check(result["order_id"] == oid and result["status"] == "PICKED_UP" and
               "PICKED_UP" in result["answer"] and result["tools"], "support grounding")
         sources.append(result["source"])
+        functions.append(result["tools"])
     request("/api/admin/metrics", customer, codes=(403,))
     admin = os.getenv("ADMIN_TOKEN")
     if admin:
@@ -157,9 +184,11 @@ def main():
     transition(rider, "DELIVERED")
     check(request(path, customer)["status"] == "DELIVERED", "order not delivered")
     print(json.dumps({"sse_ms_after_ping_response": latencies,
+                      "observed_reoffer_s": observed_gap, "tools": functions,
                       "support_sources": sources, "admin_checked": bool(admin)}))
     if args.require_model:
         check(sources == ["model", "model"], "model provider verification failed")
+        check(functions == [["get_tracking_eta"], ["get_delay_reason"]], "wrong model tools")
 
 
 if __name__ == "__main__":

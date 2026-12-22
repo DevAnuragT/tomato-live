@@ -1,0 +1,10 @@
+{
+  "rejected_public_secret_outside_eval": true,
+  "local_assets_bytes": {
+    "/docs": 390,
+    "/docs/swagger-ui-bundle.js": 1507218,
+    "/docs/swagger-ui.css": 155212,
+    "/docs/init.js": 74,
+    "/openapi.json": 27791
+  }
+}

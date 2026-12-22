@@ -1,0 +1,14 @@
+api healthy
+db healthy
+edge healthy
+redis healthy
+arm64
+arm64
+arm64
+arm64
+tomato|f
+delivered|1
+PONG
+NOAUTH Authentication required.
+
+{"ready":true,"redis":true}

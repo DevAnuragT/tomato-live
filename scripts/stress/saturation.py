@@ -9,7 +9,19 @@ from collections import Counter
 import aiohttp
 
 
+def check_clocks(result, baseline, wall, monotonic):
+    # macOS monotonic time pauses during sleep. Expiry and freshness use
+    # database wall time, so the workload no longer represents continuous load.
+    jump = (wall - baseline[0]) - (monotonic - baseline[1])
+    if abs(jump) >= 5:
+        result["clock_jump_s"] = round(jump, 3)
+        raise RuntimeError(
+            f"wall/monotonic clock divergence {jump:.3f}s, repeat on an awake host"
+        )
+
+
 async def saturate(test, mode):
+    baseline = (time.time(), time.monotonic())
     total = test.orders
     observer = aiohttp.ClientSession(
         connector=aiohttp.TCPConnector(limit=total),
@@ -39,6 +51,7 @@ async def saturate(test, mode):
         async for line in r.content:
             if not line.startswith(b"data: "):
                 continue
+            check_clocks(test.result, baseline, time.time(), time.monotonic())
             data = json.loads(line[6:])
             assert data["order_id"] == test.ids[i] and data["version"] >= versions[i]
             versions[i] = data["version"]
@@ -105,6 +118,7 @@ async def saturate(test, mode):
                 1000 * (time.monotonic() - test.start), 3
             )
             while len(test.done) < total:
+                check_clocks(test.result, baseline, time.time(), time.monotonic())
                 for task in [sample, live, *movers, *test.tasks]:
                     if task.done():
                         task.result()

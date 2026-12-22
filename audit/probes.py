@@ -200,13 +200,20 @@ def surge():
     query="select min(initial_km),round(min(priority)::numeric,4),count(*) from jobs j join orders o on j.order_id=o.id where o.pickup_lat=32"
     initial=sql(query)
     after=wait(lambda:(x if (x:=sql(query)).startswith('2|') else None),14,.25)
-    a,b=actors(32,2,1)[2]
-    ping(a,32.001);ping(b,32.009)
+    # Seeding makes riders eligible immediately. Seed the final coordinates
+    # so a later heartbeat cannot rewrite the evidence for an earlier offer.
+    a=actors(32.001,1,1)[2][0]
+    b=actors(32.009,1,1)[2][0]
     wait(lambda:len(inbox(a))==1 and len(inbox(b))==1,10)
     nearest=sql("select round(r.lat::numeric,4) from offers f join riders r on r.id=f.rider_id join orders o on f.order_id=o.id where pickup_lat=32 order by f.created_at limit 1")
     assert initial.startswith('0.5|0.0000|') and nearest=='32.0010'
-    save('surge',dict(initial_radius_priority_count=initial,after=after,first_lat=nearest))
     for o in ids:change(o,s[0],'CANCELLED')
+    # Both slots are free before this order becomes READY.
+    probe=ready(c[1],s[0])
+    wait(lambda:probe in inbox(a))
+    assert probe not in inbox(b)
+    change(probe,s[0],'CANCELLED')
+    save('surge',dict(initial_radius_priority_count=initial,after=after,first_lat=nearest,both_free_nearest=True))
 def limit():
     _,_,(a,)=actors(33,1)
     path=rider(a)+'/location'

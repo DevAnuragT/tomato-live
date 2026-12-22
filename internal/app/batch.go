@@ -47,20 +47,32 @@ func choose(from Point, speed float64, old, extra []stop, limits map[string]prot
 	for _, p := range limits {
 		base += p.solo.distance
 	}
-	best := math.Inf(1)
+	best, bestDelay := math.Inf(1), math.Inf(1)
 	var selected []stop
 	interleave(old, extra, nil, func(path []stop) {
-		t := measure(from, speed, path)
-		dist := t[path[len(path)-1].Order].distance
-		if base <= 0 || dist > .85*base || dist >= best {
+		// A shared trip must put both orders in custody before either
+		// dropoff. The existing order may already have been picked up.
+		if path[len(path)-2].Kind != "dropoff" {
 			return
 		}
+		t := measure(from, speed, path)
+		dist := t[path[len(path)-1].Order].distance
+		if base <= 0 || dist > .85*base || dist > best {
+			return
+		}
+		var worstDelay float64
 		for id, p := range limits {
-			if t[id].distance > 1.2*p.solo.distance || t[id].seconds-p.solo.seconds > min(.25*p.solo.seconds, p.remaining) {
+			added := t[id].seconds - p.solo.seconds
+			worstDelay = max(worstDelay, added)
+			if t[id].distance > 1.2*p.solo.distance || added > min(.25*p.solo.seconds, p.remaining) {
 				return
 			}
 		}
-		best = dist
+		// Among equally short feasible paths, minimize the worst added wait.
+		if dist == best && worstDelay >= bestDelay {
+			return
+		}
+		best, bestDelay = dist, worstDelay
 		selected = append([]stop{}, path...)
 	})
 	return selected, base, best
@@ -76,11 +88,12 @@ func insertRoute(ctx context.Context, tx pgx.Tx, id string, from Point, speed fl
 	}
 	fallback := func() error {
 		remaining := append(path, extra...)
-		predicted := measure(from, speed, remaining)[newID].seconds
+		predicted := measure(from, speed, remaining)[newID]
 		if _, err := tx.Exec(ctx, `UPDATE budgets b SET late_risk=
-        ($2::float8-$3>greatest(0,least(480,b.original_seconds*.25)-b.used_seconds)
+        ($2::float8-$3::float8>least(.25*$3,greatest(0,least(480,b.original_seconds*.25)-b.used_seconds))
+        OR $4::boolean
         OR coalesce(o.promised_at<clock_timestamp()+$2::float8*interval '1 second',false))
-        FROM orders o WHERE o.id=b.order_id AND b.order_id=$1`, newID, predicted, solo.seconds); err != nil {
+        FROM orders o WHERE o.id=b.order_id AND b.order_id=$1`, newID, predicted.seconds, solo.seconds, predicted.distance > 1.2*solo.distance); err != nil {
 			return err
 		}
 		return saveRoute(ctx, tx, id, remaining)
@@ -109,7 +122,10 @@ func insertRoute(ctx context.Context, tx pgx.Tx, id string, from Point, speed fl
 	}
 	for key, t := range measure(from, speed, chosen) {
 		added := max(0, t.seconds-limits[key].solo.seconds)
-		if _, err := tx.Exec(ctx, "UPDATE budgets SET used_seconds=least(used_seconds+$2,480,original_seconds*.25) WHERE order_id=$1", key, added); err != nil {
+		if _, err := tx.Exec(ctx, `UPDATE budgets b SET
+ used_seconds=least(used_seconds+$2,480,original_seconds*.25),
+ late_risk=b.late_risk OR coalesce(o.promised_at<clock_timestamp()+$3::float8*interval '1 second',false)
+ FROM orders o WHERE b.order_id=$1 AND o.id=b.order_id`, key, added, t.seconds); err != nil {
 			return err
 		}
 	}

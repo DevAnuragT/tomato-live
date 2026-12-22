@@ -1,0 +1,17 @@
+{
+  "cohort": 20,
+  "orders": 220,
+  "first_200_p95_ms": 234.5162,
+  "first_200_max_ms": 239.257,
+  "overflow_min_ms": 30112.908,
+  "overflow_p95_ms": 74266.3824,
+  "accepted_by_120": 220,
+  "delivered_by_120": 197,
+  "reoffers": 20,
+  "repeated_rider": 0,
+  "repeated_same_round": 0,
+  "later_round": 16,
+  "min_reoffer_gap_s": 0.010128,
+  "max_reoffer_gap_s": 43.8694,
+  "min_repeat_gap_s": null
+}

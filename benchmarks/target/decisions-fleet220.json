@@ -1,0 +1,44 @@
+[
+    {
+        "cohort": 19,
+        "decision": "optimized",
+        "insertions": 142,
+        "warnings": 0,
+        "invalid_shared": 0
+    },
+    {
+        "cohort": 19,
+        "decision": "sequential",
+        "insertions": 9,
+        "warnings": 9,
+        "invalid_shared": 0
+    },
+    {
+        "cohort": 19,
+        "decision": "solo",
+        "insertions": 149,
+        "warnings": 0,
+        "invalid_shared": 0
+    },
+    {
+        "cohort": 20,
+        "decision": "optimized",
+        "insertions": 12,
+        "warnings": 0,
+        "invalid_shared": 0
+    },
+    {
+        "cohort": 20,
+        "decision": "sequential",
+        "insertions": 102,
+        "warnings": 102,
+        "invalid_shared": 0
+    },
+    {
+        "cohort": 20,
+        "decision": "solo",
+        "insertions": 106,
+        "warnings": 0,
+        "invalid_shared": 0
+    }
+]

@@ -1,0 +1,52 @@
+{
+  "brief_sha256": "1275b84e7bfc243efaed88b0032d44b3bc931f1a75400a159f3e839d321391a2",
+  "served_spec_matches_source": true,
+  "fixture_matches": true,
+  "operations": {
+    "POST /api/orders": {
+      "required_headers": [
+        "Idempotency-Key"
+      ],
+      "bearer": true
+    },
+    "POST /api/orders/:id/status": {
+      "required_headers": [],
+      "bearer": true
+    },
+    "POST /api/riders/:id/location": {
+      "required_headers": [],
+      "bearer": true
+    },
+    "POST /api/riders/:id/offers/:offerId/accept": {
+      "required_headers": [],
+      "bearer": true
+    },
+    "GET /api/orders/:id": {
+      "required_headers": [],
+      "bearer": true
+    },
+    "GET /api/orders/:id/track": {
+      "required_headers": [],
+      "bearer": true
+    },
+    "POST /api/eval/actors": {
+      "required_headers": [],
+      "bearer": false
+    },
+    "GET /api/riders/:id/offers": {
+      "required_headers": [],
+      "bearer": true
+    },
+    "POST /api/payments/webhook": {
+      "required_headers": [
+        "X-Signature"
+      ],
+      "bearer": false
+    },
+    "POST /api/support/ask": {
+      "required_headers": [],
+      "bearer": true
+    }
+  },
+  "docs_and_live_smoke_passed": true
+}

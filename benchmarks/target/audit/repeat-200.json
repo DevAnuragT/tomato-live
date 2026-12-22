@@ -1,0 +1,183 @@
+{
+  "simulator": {
+    "accepted": 200,
+    "completed_per_s": 4.438946406460995,
+    "delivered": 200,
+    "elapsed_s": 45.055736584,
+    "errors": 0,
+    "hold_s": 0,
+    "ignore_first": false,
+    "latency_ms": {
+      "ACCEPTED": {
+        "max": 8.438,
+        "n": 200,
+        "p50": 1.763,
+        "p95": 4.416,
+        "p99": 7.939
+      },
+      "DELIVERED": {
+        "max": 29.343,
+        "n": 200,
+        "p50": 10.081,
+        "p95": 21.876,
+        "p99": 24.379
+      },
+      "PICKED_UP": {
+        "max": 23.683,
+        "n": 200,
+        "p50": 8.117,
+        "p95": 20.098,
+        "p99": 22.503
+      },
+      "READY": {
+        "max": 15.008,
+        "n": 200,
+        "p50": 2.31,
+        "p95": 5.796,
+        "p99": 10.049
+      },
+      "accept": {
+        "max": 18.409,
+        "n": 200,
+        "p50": 6.694,
+        "p95": 13.68,
+        "p99": 16.1
+      },
+      "actors": {
+        "max": 12.781,
+        "n": 1,
+        "p50": 12.781,
+        "p95": 12.781,
+        "p99": 12.781
+      },
+      "create": {
+        "max": 67.805,
+        "n": 200,
+        "p50": 4.783,
+        "p95": 17.348,
+        "p99": 23.248
+      },
+      "location": {
+        "max": 47.259,
+        "n": 1000,
+        "p50": 24.839,
+        "p95": 40,
+        "p99": 44.505
+      },
+      "location_initial": {
+        "max": 32.072,
+        "n": 100,
+        "p50": 25.316,
+        "p95": 31,
+        "p99": 31.641
+      },
+      "location_later": {
+        "max": 47.259,
+        "n": 900,
+        "p50": 24.831,
+        "p95": 40.447,
+        "p99": 44.67
+      },
+      "offers": {
+        "max": 33.041,
+        "n": 4500,
+        "p50": 7.713,
+        "p95": 17.431,
+        "p99": 21.724
+      },
+      "payment": {
+        "max": 15.878,
+        "n": 200,
+        "p50": 2.121,
+        "p95": 5.09,
+        "p99": 11.138
+      },
+      "ready_to_accept": {
+        "max": 1024.638,
+        "n": 200,
+        "p50": 612.158,
+        "p95": 1003.169,
+        "p99": 1017.712
+      },
+      "ready_to_observed": {
+        "max": 1019.792,
+        "n": 200,
+        "p50": 604.44,
+        "p95": 995.899,
+        "p99": 1015.148
+      }
+    },
+    "orders": 200,
+    "ready": 200,
+    "requests": 6901,
+    "riders": 100,
+    "seed": 42,
+    "started": "2026-12-22T11:02:14.078143Z",
+    "window_s": 40
+  },
+  "exit": 0,
+  "wall_including_samples_s": 45.37480083305854,
+  "trace_count": 6901,
+  "failed": 0,
+  "create_span_s": 39.800036907196045,
+  "trace_ms": {
+    "location": [
+      24.839,
+      40.0,
+      44.505
+    ],
+    "accept": [
+      6.694,
+      13.68,
+      16.1
+    ],
+    "offers": [
+      7.713,
+      17.431,
+      21.724
+    ],
+    "READY": [
+      2.31,
+      5.796,
+      10.049
+    ]
+  },
+  "samples": 150,
+  "peaks": {
+    "jobs": 5,
+    "waiting": 1,
+    "occupied": 30,
+    "bad_counters": 0
+  },
+  "database": {
+    "orders": 200,
+    "paid_delivered": 200,
+    "offer_count": 200,
+    "assignment_count": 200,
+    "distinct_assigned": 200,
+    "offers_with_invalid_window": 0,
+    "bad_links_or_late": 0,
+    "peak_slots_per_rider": 2,
+    "batch_count": 6,
+    "latency_ms_ready_offer": [
+      47.525499999999994,
+      95.52745,
+      100.15076
+    ],
+    "committed_pings": 1000,
+    "riders_moving": 100
+  },
+  "build": {
+    "api_image": "sha256:08b400529b62579681e651e9ba253e234c5bf2152986f79ccee6d854b34086db",
+    "source_manifest_sha256": "d21080813ba62b3c3272a55ecd96a62d4f59147611144c911c2d358ea82d21d3",
+    "checkout_head": "fbbd11f948d4a7e8dd33d06dc07550a0db9a53cd",
+    "checkout_dirty": true
+  },
+  "cutoff": {
+    "create": 200,
+    "READY": 200,
+    "accept": 195,
+    "DELIVERED": 170
+  },
+  "restart_to_ready_ms": 370.49
+}

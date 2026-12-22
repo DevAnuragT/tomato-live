@@ -1,0 +1,23 @@
+[
+    {
+        "cohort": 21,
+        "decision": "optimized",
+        "insertions": 20,
+        "warnings": 0,
+        "invalid_shared": 0
+    },
+    {
+        "cohort": 21,
+        "decision": "sequential",
+        "insertions": 162,
+        "warnings": 162,
+        "invalid_shared": 0
+    },
+    {
+        "cohort": 21,
+        "decision": "solo",
+        "insertions": 118,
+        "warnings": 0,
+        "invalid_shared": 0
+    }
+]

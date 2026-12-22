@@ -1,0 +1,6 @@
+{
+  "orders": 16,
+  "streams": 64,
+  "terminal_frames": 64,
+  "max_cancel_to_four_closed_ms": 234.72
+}

@@ -148,10 +148,13 @@ func (a *App) reserve(ctx context.Context, tx pgx.Tx, j job, lat, lng float64, r
  ) c ON true WHERE s.id IS NULL AND s.radius<$3
  ) SELECT id,heartbeat_version FROM search WHERE id IS NOT NULL`, lat, lng, a.RadiusKM, j.id, round, j.initialKM).Scan(&rider, &heartbeat)
 	if errors.Is(err, pgx.ErrNoRows) {
-		// After exhausting this round, cool down before allowing another attempt.
+		// Only an empty search backs off. Keep a short upper bound even if
+		// wake_supply skipped this job while its lease was held. A reservation
+		// resets attempts and schedules its own exact expiry via reschedule.
 		_, err = tx.Exec(ctx, `UPDATE jobs SET search_km=$3,attempts=attempts+1,lease_until=NULL,lease_token=NULL,
  attempt_round=attempt_round+CASE WHEN EXISTS(SELECT 1 FROM offers WHERE order_id=$1 AND attempt_round=$2) THEN 1 ELSE 0 END,
- run_at=clock_timestamp()+interval '1 second'*(2+random()*.4)
+ run_at=clock_timestamp()+interval '1 second'*
+   (CASE attempts WHEN 0 THEN 2+random()*.4 WHEN 1 THEN 4+random()*.8 ELSE 7+random() END)
  WHERE order_id=$1`, j.id, round, a.RadiusKM)
 		return err
 	}

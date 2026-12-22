@@ -1,0 +1,315 @@
+{
+  "lat": 20.0,
+  "riders": 100,
+  "orders": 220,
+  "capacity": 2,
+  "seed": 42,
+  "build": {
+    "api_image": "sha256:74120a2d3a21c342385adbef0748462fc91b5f09ed2b6428cd3b391e2e1df8a6",
+    "source_manifest_sha256": "bf03b3fb73d5652aa61907285b90538f2e6fbee79593805ec3d9ebf4df645596",
+    "checkout_head": "214323ed4f7b8e82870bef08b704838946eb3613",
+    "checkout_dirty": true
+  },
+  "ready_barrier_to_last_response_ms": 71.551,
+  "all_streams_resynced_s": 0.059,
+  "elapsed_s": 165.081,
+  "streams": {
+    "status_frames": {
+      "ACCEPTED": 220,
+      "READY": 768,
+      "PICKED_UP": 3902,
+      "DELIVERED": 220
+    },
+    "terminal": 220,
+    "saw_pickup": 220,
+    "multiple_positions": 220,
+    "min_versions": 15
+  },
+  "ignored": 20,
+  "sql": {
+    "saturation": {
+      "stream_versions": {
+        "calls": 656,
+        "rows": 79455,
+        "ms": 806.02,
+        "hits": 464989,
+        "wal": 14896,
+        "mean_ms": 1.2287
+      },
+      "heartbeat": {
+        "calls": 3300,
+        "rows": 3300,
+        "ms": 696.24,
+        "hits": 63334,
+        "wal": 1590739,
+        "mean_ms": 0.211
+      },
+      "claim": {
+        "calls": 7942,
+        "rows": 1470,
+        "ms": 719.32,
+        "hits": 204826,
+        "wal": 924720,
+        "mean_ms": 0.0906
+      },
+      "snapshot": {
+        "calls": 4670,
+        "rows": 4670,
+        "ms": 1006.84,
+        "hits": 178970,
+        "wal": 2416,
+        "mean_ms": 0.2156
+      },
+      "rank": {
+        "calls": 1450,
+        "rows": 480,
+        "ms": 169.45,
+        "hits": 98190,
+        "wal": 7130,
+        "mean_ms": 0.1169
+      },
+      "lock_candidate": {
+        "calls": 480,
+        "rows": 240,
+        "ms": 182.33,
+        "hits": 2673,
+        "wal": 24346,
+        "mean_ms": 0.3799
+      },
+      "inbox": {
+        "calls": 16409,
+        "rows": 1875,
+        "ms": 980.0,
+        "hits": 81068,
+        "wal": 10382,
+        "mean_ms": 0.0597
+      },
+      "forecast": {
+        "calls": 16,
+        "rows": 20662,
+        "ms": 21.61,
+        "hits": 4756,
+        "mean_ms": 1.3504
+      },
+      "park": {
+        "calls": 970,
+        "rows": 970,
+        "ms": 65.55,
+        "hits": 20357,
+        "wal": 547335,
+        "mean_ms": 0.0676
+      }
+    }
+  },
+  "fleet_at_drain": {
+    "online": 100,
+    "committed": 3400,
+    "min_pings": 34,
+    "max_pings": 34
+  },
+  "database": {
+    "orders": 220,
+    "delivered": 220,
+    "ready_span_s": 0.062,
+    "assigned": 220,
+    "distinct_orders": 220,
+    "offers": 240,
+    "expired": 20,
+    "outstanding": 0,
+    "bad_windows": 0,
+    "overlap": 0,
+    "bad_links": 0,
+    "peak_slots": 2,
+    "optimized": 13,
+    "late_risk": 101,
+    "bad_history": 0,
+    "first_offer_ms": [
+      134.4155,
+      30167.2176,
+      73736.03237,
+      73985.877
+    ],
+    "assigned_ms": [
+      3583.196,
+      76469.92515,
+      92042.51128000002,
+      93815.067
+    ],
+    "response_s": [
+      2.8681005,
+      20.68190635,
+      21.54824998,
+      21.723507
+    ],
+    "hold_s": [
+      75.00980200000001,
+      80.0096062,
+      80.01392652999999,
+      80.014784
+    ]
+  },
+  "samples": 325,
+  "peak": {
+    "active": 200,
+    "reserved": 199,
+    "occupied": 200,
+    "online": 100,
+    "bad": 0,
+    "waiting": 20,
+    "locks": 0
+  },
+  "min_online": 100,
+  "sampled_full_intervals_s": 72.39,
+  "completed": 220,
+  "http": {
+    "seed": {
+      "200": 1
+    },
+    "create": {
+      "201": 220
+    },
+    "payment": {
+      "200": 220
+    },
+    "ACCEPTED": {
+      "200": 220
+    },
+    "initial": {
+      "200": 100
+    },
+    "sse_open": {
+      "200": 220
+    },
+    "READY": {
+      "200": 220
+    },
+    "movement": {
+      "200": 3300
+    },
+    "inbox": {
+      "200": 16409
+    },
+    "accept": {
+      "200": 220
+    },
+    "PICKED_UP": {
+      "200": 220
+    },
+    "expired_accept": {
+      "409": 20
+    },
+    "sse_reconnect": {
+      "200": 220
+    },
+    "DELIVERED": {
+      "200": 220
+    }
+  },
+  "ms": {
+    "seed": {
+      "n": 1,
+      "p50": 23.804,
+      "p95": 23.804,
+      "p99": 23.804,
+      "max": 23.804
+    },
+    "create": {
+      "n": 220,
+      "p50": 3.007,
+      "p95": 12.752,
+      "p99": 14.06,
+      "max": 14.296
+    },
+    "payment": {
+      "n": 220,
+      "p50": 2.659,
+      "p95": 4.407,
+      "p99": 5.466,
+      "max": 7.273
+    },
+    "ACCEPTED": {
+      "n": 220,
+      "p50": 2.832,
+      "p95": 3.671,
+      "p99": 4.266,
+      "max": 4.48
+    },
+    "initial": {
+      "n": 100,
+      "p50": 16.785,
+      "p95": 20.739,
+      "p99": 21.092,
+      "max": 21.192
+    },
+    "sse_open": {
+      "n": 220,
+      "p50": 51.546,
+      "p95": 63.579,
+      "p99": 68.308,
+      "max": 68.569
+    },
+    "READY": {
+      "n": 220,
+      "p50": 40.811,
+      "p95": 54.247,
+      "p99": 55.94,
+      "max": 57.013
+    },
+    "movement": {
+      "n": 3300,
+      "p50": 2.843,
+      "p95": 4.626,
+      "p99": 11.009,
+      "max": 55.838
+    },
+    "inbox": {
+      "n": 16409,
+      "p50": 1.914,
+      "p95": 2.981,
+      "p99": 4.006,
+      "max": 102.904
+    },
+    "accept": {
+      "n": 220,
+      "p50": 4.993,
+      "p95": 8.396,
+      "p99": 9.864,
+      "max": 11.307
+    },
+    "snapshot_age": {
+      "n": 4205,
+      "p50": 3.564,
+      "p95": 6.904,
+      "p99": 8.768,
+      "max": 14.835
+    },
+    "PICKED_UP": {
+      "n": 220,
+      "p50": 4.33,
+      "p95": 6.219,
+      "p99": 7.443,
+      "max": 8.963
+    },
+    "expired_accept": {
+      "n": 20,
+      "p50": 2.56,
+      "p95": 3.426,
+      "p99": 3.87,
+      "max": 3.87
+    },
+    "sse_reconnect": {
+      "n": 220,
+      "p50": 42.427,
+      "p95": 52.212,
+      "p99": 56.968,
+      "max": 57.507
+    },
+    "DELIVERED": {
+      "n": 220,
+      "p50": 5.769,
+      "p95": 8.55,
+      "p99": 10.616,
+      "max": 11.995
+    }
+  }
+}

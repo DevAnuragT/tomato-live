@@ -138,6 +138,8 @@ go run ./cmd/simulator --base-url http://localhost:58080 --seed 42 --lat 19.2 \
 
 Use `--ignore-first` to force a timeout, `--hold 18s` to withhold deliveries, and `--trace /tmp/requests.jsonl` for individual timestamps. The [benchmark harness](scripts/benchmark.py) runs both profiles and then a saturation workload, sampling the local database read-only roughly every 400 ms plus query overhead. Run `python3 scripts/benchmark.py` with the local DATABASE_URL and webhook secret exported. Output defaults to ignored `bin/results`. Use an isolated localhost Compose stack. The harness checks the serving port and image input manifest against local files, records the image ID, checkout revision and dirty flag separately, and distinguishes cutoff responses from final deliveries. Only the local psql connection settings are supported by this harness.
 
+For 3,000 moving riders at 600 pings/s, simultaneous READY bursts, offer expiry, reconnects and concurrent tracking, see the [stress report](STRESS_REPORT.md) and [reproduction steps](scripts/stress/README.md).
+
 To measure fresh API starts, run the commands below on an **idle local evaluation stack**. The optional flag restarts only the Compose API before each profile and interrupts active streams. It leaves PostgreSQL and Redis running. Without the flag the harness keeps the current API process throughout.
 
 ```sh

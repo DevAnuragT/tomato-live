@@ -1,0 +1,68 @@
+{
+  "coincident": {
+    "nearest_for_both": true,
+    "batch_rows": 1,
+    "route": [
+      "pickup1",
+      "pickup2",
+      "dropoff1",
+      "dropoff2"
+    ],
+    "modeled_savings_pct": 50.0,
+    "orders": [
+      {
+        "solo_s": 374.32,
+        "predicted_s": 404.32,
+        "added_s": 30.0,
+        "allowance_s": 93.58,
+        "charged_s": 30.0,
+        "risk": false,
+        "detour_pct": 0.0,
+        "fits": true
+      },
+      {
+        "solo_s": 374.32,
+        "predicted_s": 434.32,
+        "added_s": 60.0,
+        "allowance_s": 93.58,
+        "charged_s": 60.0,
+        "risk": false,
+        "detour_pct": 0.0,
+        "fits": true
+      }
+    ]
+  },
+  "opposite": {
+    "nearest_for_both": true,
+    "batch_rows": 0,
+    "route": [
+      "pickup1",
+      "dropoff1",
+      "pickup2",
+      "dropoff2"
+    ],
+    "modeled_savings_pct": -49.34,
+    "orders": [
+      {
+        "solo_s": 374.32,
+        "predicted_s": 374.32,
+        "added_s": 0.0,
+        "allowance_s": 93.58,
+        "charged_s": 0.0,
+        "risk": false,
+        "detour_pct": 0.0,
+        "fits": true
+      },
+      {
+        "solo_s": 374.32,
+        "predicted_s": 1058.79,
+        "added_s": 684.47,
+        "allowance_s": 93.58,
+        "charged_s": 0.0,
+        "risk": true,
+        "detour_pct": 198.68,
+        "fits": false
+      }
+    ]
+  }
+}

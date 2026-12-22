@@ -1,0 +1,32 @@
+{
+  "ping_request_to_frame_ms": [
+    252.34,
+    240.03,
+    246.77
+  ],
+  "eta_seconds": [
+    287,
+    227,
+    164
+  ],
+  "versions": [
+    [
+      54,
+      2
+    ],
+    [
+      54,
+      3
+    ],
+    [
+      54,
+      4
+    ]
+  ],
+  "terminal_frames": [
+    "PICKED_UP",
+    "DELIVERED"
+  ],
+  "reconnected": true,
+  "closed": true
+}

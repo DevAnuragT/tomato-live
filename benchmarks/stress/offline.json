@@ -1,0 +1,7 @@
+{
+  "revocation_after_seconds": "60.022",
+  "still_assigned_at_59": true,
+  "stale_in_custody": true,
+  "old_rider_pickup": 403,
+  "reconnected_delivery": true
+}

@@ -2,7 +2,30 @@
 
 A queue-driven delivery backend in Go. A single API process also runs four dispatch workers, offline recovery, a location index reconciler and a surge forecaster. PostgreSQL owns orders, latest positions, capacity, reservations, jobs, payment receipts, routes and the tracking journal. Redis supplies a GEO index and distributed quotas.
 
-[Start here for handover](HANDOVER.md) · [Brief](docs/problem-statement.md) · [OpenAPI](internal/app/openapi.json) · [Audit and regression evidence](AUDIT_REPORT.md) · [Progress](PROGRESS.md) · [Evaluation plan](docs/design/03-evaluation-testing-and-winning-strategy.md)
+[Architecture](ARCHITECTURE.md) · [Start here for handover](HANDOVER.md) · [Brief](docs/problem-statement.md) · [OpenAPI](internal/app/openapi.json) · [Audit and regression evidence](AUDIT_REPORT.md) · [Progress](PROGRESS.md) · [Evaluation plan](docs/design/03-evaluation-testing-and-winning-strategy.md)
+
+## Live deployment, test logins & feature status
+
+- **Live base URL:** `https://tomato-live-anurag.duckdns.org/` (links to `/docs`, `/openapi.json`, `/ops`, `/readyz`).
+- **Interactive docs & health:** `/docs` (Swagger UI), `/openapi.json` (OpenAPI 3.0.3), `/readyz` (DB + Redis), `/healthz` (liveness).
+- **Test logins (no pre-seeded passwords needed):** Call `POST /api/eval/actors` (no auth required on this evaluation deployment) with `{"riders":2,"restaurants":1,"customers":2,"near":{"lat":19.076,"lng":72.8777},"rider_capacity":2}` to receive fresh UUIDs and 24-hour Bearer JWT `token`s for every role.
+- **Webhook test secret (from brief):** `whsec_aiopen_r2_test` (evaluation deployment only).
+- **Admin login (`/ops` dashboard, optional):** No public admin signup exists. On a local or self-hosted stack, mint a 24-hour admin JWT via `docker compose exec -T api api admin` (or `sudo docker exec tomato-a1-api-1 api admin` on the VM). Keep admin tokens out of public repos and chats.
+
+| Requirement | Status | Notes |
+| --- | --- | --- |
+| M1 Auth, roles, validation, OpenAPI (`/docs`) | Live & verified | HS256 JWT, RBAC, `{error:{code,message,request_id}}`, Swagger UI at `/docs` |
+| M2 Order state machine & idempotency | Live & verified | Full lifecycle, cancel/refund rules, customer-scoped `Idempotency-Key` |
+| M3 Rider locations & 60 s offline detection | Live & verified | Atomic upsert (`heartbeat.sql`), GiST index, Redis GEO cache, `STALE_LOCATION` |
+| M4 Concurrent dispatch & 30 s offer expiry | Live & verified | 4 workers, fenced leases, DB slot triggers, 300/300 delivered with 0 double assigns |
+| M5 Live SSE tracking & ETA | Live & verified | Snapshot + updates, 15 s heartbeats, stale ETA withheld, reconnect resync |
+| M6 Signed payment webhook | Live & verified | HMAC-SHA256 raw body, ±300 s window, replay/tamper/amount checks |
+| M7 AI support & ops delay classification | Live & verified | Gemini `gemini-3.1-flash-lite` tool calls (`get_order_status`, `get_dispatch_info`, `get_tracking_eta`, `get_delay_reason`), grounded server templates, `OFFER_TIMEOUT` & `NO_AVAILABLE_RIDER` verified live |
+| G1 Integration & race tests | Verified locally | `go test -race ./...` + audit overlay + live Ollama `qwen3:0.6b` + `TestSnapshotReason` |
+| G2 Simulator (200/100 & 300/100/120 s) | Live & verified | Both profiles delivered 500/500 with 0 errors over HTTPS; 503/503 DB invariants clean |
+| Bonus: 2-order batching | Live & verified | Distance/detour/budget/promise gates, `late_risk` on sequential fallback |
+| Bonus: Surge-aware assignment | Implemented | H3 res-8 ratio every 10 s adjusts priority and starting search radius (`/api/admin/metrics`) |
+| Bonus: Rate limiting | Live & verified | Redis Lua token buckets with local fallback (`429 RATE_LIMITED` + `Retry-After`) |
 
 ## Run locally
 
@@ -153,7 +176,7 @@ Results include `location_initial` for the first simultaneous wave, `location_la
 
 For an Oracle A1 Ubuntu VM with local persistent data services, see the [ARM64 evaluation deployment](deploy/a1/README.md). It includes installation, a private environment template, Caddy and the external HTTPS verifier.
 
-The local stack and [cloud configuration](deploy/compose.yaml) are separate. The latter expects externally provisioned persistent PostgreSQL and Redis, an always-on container host and a DNS name. No public deployment has been performed.
+The local stack and [cloud configuration](deploy/compose.yaml) are separate. The latter expects externally provisioned persistent PostgreSQL and Redis, an always-on container host and a DNS name. The active evaluation deployment runs on Oracle Cloud (`https://tomato-live-anurag.duckdns.org/`).
 
 - Use a private network, backups and a dedicated database/schema owner with migration privileges. Supply a PostgreSQL URL with verified TLS and the trusted CA available inside the container, plus a TLS Redis URL (`rediss://`) for a single Redis endpoint. Use a dedicated instance or logical database. Keep both services off the public internet.
 - Set DOMAIN, DATABASE_URL, REDIS_URL, JWT_SECRET (at least 32 random bytes), PAYMENT_WEBHOOK_SECRET, LLM_BASE_URL, LLM_MODEL and LLM_API_KEY through the host's secret configuration. Optional OSRM_URL points to a trusted service with local map coverage. MAX_DISPATCH_RADIUS_KM defaults to 3 and supports (0,100]. The standalone API listens on PORT, default 8080.
@@ -208,7 +231,7 @@ The previous run used [API commit 77419a8](benchmarks/final/) on an ARM64 Mac17,
 
 All three runs had zero HTTP errors and exactly one assignment per order. No invalid windows, unpaid deliveries, unexpected journal sequences, counter mismatches or overlapping claims were detected. Sample counts were 101, 274 and 54. Peaks can miss changes between samples. Database constraints and race tests complement sampling. Evaluation traffic averaged about 138 requests per second including polling. Its first-offer p50/p95/p99 were 55/101/106 ms from server timestamps. Client-observed acceptance includes one-second polling. Release duration excludes initial actor setup and the final simulated delivery drain. The saturation profile held deliveries until second 18.
 
-Evaluation included 11 optimized insertions totaling 13.32 planned km against 21.10 independent km. The simulator moves on synthetic paths, with accelerated pickup and delivery callbacks. Those planned distances are estimates. This workload cannot validate real-world trip savings, traffic or arrival error. Optional OSRM was tested with a controlled HTTP server. A real road service, public provider and cloud environment remain unverified.
+Evaluation included 11 optimized insertions totaling 13.32 planned km against 21.10 independent km. The simulator moves on synthetic paths, with accelerated pickup and delivery callbacks. Those planned distances are estimates. This workload cannot validate real-world trip savings, traffic or arrival error. Optional OSRM was tested with a controlled HTTP server; a live road-routing service remains unverified. The public Gemini provider and Oracle Cloud HTTPS deployment are verified (see [Live deployment, test logins & feature status](#live-deployment-test-logins--feature-status)).
 
 Before the pool changes the 200-order location p95 missed the 50 ms target. [Baseline](benchmarks/baseline/) p95 was 93.4 ms before consolidating heartbeat writes. In a [separate diagnostic](benchmarks/final/diagnostic.json) after restarting only the API, the [first 100 synchronized pings](benchmarks/final/pings.json) had 81.6 ms p95, followed by 31.9, 26.7 and 19.7 ms. This isolates the burst pattern but does not establish the cause. To reproduce, start a fresh API, run the simulator with `--orders 30 --duration 12s --riders 100 --lat 19.5 --trace /tmp/pings.jsonl` and run `python3 scripts/ping_profile.py /tmp/pings.jsonl 100`.
 
@@ -217,3 +240,14 @@ Before the pool changes the 200-order location p95 missed the 50 ms target. [Bas
 ## Review sequence
 
 Start with the authenticated dashboard while the simulator runs. Show the unassigned queue and free slots, then compare one rider's two-stop pairs in the recent batch list. Run the saturation profile to show backpressure. Follow a single order from READY into the jobs table and inspect the guarded update and 30-second deadline. Run the boundary test and lost-connection test. Finish with the SSE reconnect and real model smoke checks. The [progress ledger](PROGRESS.md) records design deviations and remaining external checks.
+
+## AI usage log
+
+| Area | Tooling used | What was done & human verification |
+| --- | --- | --- |
+| Core architecture, Go backend, migrations & tests | Codex | Implemented HTTP API, JWT auth, state machine, PostgreSQL queue/leases, GiST dispatch, Redis GEO/quotas, SSE gateway, payments, batching, surge, simulator, and race tests; verified with `go test -race`, PostgreSQL 17, Redis 7, and local Ollama `qwen3:0.6b`. |
+| Adversarial audit & targeted hardening | Codex | Audited 17 findings, added migration `003.sql` derived slot triggers, bounded exponential backoff for empty searches, batch risk flagging, stress harnesses (`3,000` riders, saturation bursts), and `HANDOVER.md` / `TARGETED_REVIEW.md` / `STRESS_REPORT.md`. |
+| Ops dashboard polish (`/ops`) | Codex + Antigravity | Simplified layout to fit 4 panels at `1280×768`, tightened mobile spacing (`320px–1280px`), guarded null/zero batch rows, preserved offline-custody alerts across poll failures, improved map layering; inspected rendered screenshots in Chromium. |
+| Cloud deployment, Gemini fix & blind judge audit | Antigravity | Provisioned Oracle Cloud VM (`tomato-live-eval`, Free Trial `E5.Flex` x86_64 after Mumbai `A1.Flex`/`E2.1.Micro` returned out-of-capacity), DuckDNS HTTPS via Caddy, firewall rules, and external `verify.py`. Fixed Gemini parallel `tool_calls` fallback (`parallel_tool_calls: false`, `temperature: 0`), added root landing page (`home.html`), ran a blind black-box judge subagent (104/130 pre-fix) plus live 503-order DB invariant audit, and fixed `OFFER_TIMEOUT` while a replacement offer is pending (verified with `TestSnapshotReason` and live 30 s HTTPS expiry). |
+
+Secrets, private keys, and `.env` files were never pasted into AI chats or committed to Git. All code changes, metrics, and deployment checks were verified by running real commands, tests, and live HTTP requests.

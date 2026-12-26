@@ -12,6 +12,9 @@ import (
 //go:embed openapi.json
 var spec []byte
 
+//go:embed home.html
+var home []byte
+
 //go:embed dashboard.html
 var dashboard []byte
 
@@ -41,11 +44,20 @@ func swaggerAsset(name, mime string) http.HandlerFunc {
 }
 
 func (a *App) operations(r chi.Router) {
-	r.Get("/ops", func(w http.ResponseWriter, r *http.Request) {
+	serveHome := func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'")
+		w.Write(home)
+	}
+	serveOps := func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Header().Set("Content-Security-Policy", "default-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
 		w.Write(dashboard)
-	})
+	}
+	r.Get("/", serveHome)
+	r.Head("/", serveHome)
+	r.Get("/ops", serveOps)
+	r.Head("/ops", serveOps)
 	r.Get("/openapi.json", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		w.Write(spec)

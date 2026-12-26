@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tomato Live · API</title>
+<style>
+:root{--ink:#191d23;--muted:#5e6774;--line:#dfe3e8;--rule:#edf0f2;--mono:ui-monospace,"SFMono-Regular",Consolas,monospace}
+*{box-sizing:border-box}
+body{margin:0;min-height:100svh;display:grid;place-items:center;padding:20px;background:#f5f6f8;color:var(--ink);font:13.5px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif}
+main{width:100%;max-width:440px;background:#fff;border:1px solid var(--line);border-radius:8px;overflow:hidden;box-shadow:0 3px 12px #18263d06}
+.head{padding:22px 22px 18px}
+.brand{display:flex;align-items:center;gap:8px;font-size:17px;font-weight:680;letter-spacing:-.65px;margin-bottom:14px}
+.brand svg{width:24px;height:24px;flex:none}
+h1{margin:0;font-size:19px;font-weight:650;letter-spacing:-.45px;line-height:1.25}
+p{margin:6px 0 0;color:var(--muted)}
+nav{border-top:1px solid var(--rule)}
+a{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 22px;color:inherit;text-decoration:none;border-bottom:1px solid var(--rule)}
+a:hover{background:#f8fafc}
+a:focus-visible{outline:2px solid #326ab9;outline-offset:-2px}
+a span{display:block}
+a strong{display:block;font-size:13.5px;font-weight:580}
+a small{display:block;font-size:12px;color:var(--muted);margin-top:1px}
+a code{font:12px var(--mono);color:#434c59;white-space:nowrap}
+footer{padding:11px 22px;background:#fafbfc;color:var(--muted);font:11.5px var(--mono)}
+</style>
+</head>
+<body>
+<main>
+  <div class="head">
+    <div class="brand">
+      <svg viewBox="0 0 28 28" aria-hidden="true">
+        <path fill="#e94332" d="M14 7C5 3.7 1 10.1 1.8 16.1 2.7 22.2 8 26 14 26s11.3-3.8 12.2-9.9C27 10.1 23 3.7 14 7"/>
+        <path fill="#175c45" d="M13 6Q10 2 6 4l4 3-5 2q4 2 8 0l1 4 2-4q4 2 7 0l-5-2 4-3q-4-1-7 2l1-5h-3z"/>
+      </svg>Tomato Live
+    </div>
+    <h1>Order dispatch &amp; live tracking API</h1>
+    <p>Queue-driven Go backend with PostgreSQL, Redis, SSE tracking, signed webhooks, and grounded AI support.</p>
+  </div>
+  <nav aria-label="Service links">
+    <a href="/docs"><span><strong>API reference</strong><small>Interactive Swagger UI</small></span><code>/docs</code></a>
+    <a href="/openapi.json"><span><strong>OpenAPI specification</strong><small>Machine-readable contract</small></span><code>/openapi.json</code></a>
+    <a href="/ops"><span><strong>Operations dashboard</strong><small>Live map &amp; dispatch health (admin JWT)</small></span><code>/ops</code></a>
+    <a href="/readyz"><span><strong>Readiness check</strong><small>Database &amp; Redis status</small></span><code>/readyz</code></a>
+  </nav>
+  <footer>API base: /api/… &middot; Bearer JWT auth</footer>
+</main>
+</body>
+</html>

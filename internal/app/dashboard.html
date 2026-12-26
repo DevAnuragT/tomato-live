@@ -1,92 +1,432 @@
 <!doctype html>
 <html lang="en">
+<head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Tomato Live · Dispatch</title>
+<title>Dispatch · Tomato Live</title>
 <style>
-*{box-sizing:border-box}body{margin:0;background:#f6f5ef;color:#202c26;font:15px system-ui,sans-serif;font-variant-numeric:tabular-nums}
-main,header{max-width:1220px;margin:auto;padding:24px 4%}
-header,.row,form{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
-header{border-bottom:1px solid #d8dbd4}strong{font-size:21px;letter-spacing:-1px}
-i{background:#ed492a;display:inline-block;width:18px;height:16px;border-radius:50% 50% 60% 60%;margin-right:7px;position:relative}
-i:after{content:"";position:absolute;top:-3px;left:6px;background:#1e7756;width:9px;height:5px;border-radius:100% 0}
-small,th,#stamp{font:12px ui-monospace,monospace;color:#51685a}
-h1{font-size:clamp(32px,4vw,50px);letter-spacing:-.055em;margin:16px 0}
-h2{font-size:17px;letter-spacing:-.4px;margin:0 0 15px}
-button,input{font:inherit;border:1px solid #bbc6bd;padding:12px;border-radius:7px}
-button{cursor:pointer;background:#183f31;color:white;border-color:#183f31}
-input{min-width:0;flex:1}form{max-width:510px}
-#grid{display:grid;grid-template-columns:1.6fr 1fr;gap:16px}
-section,#stats{border:1px solid #dedfd6;background:#fffefa;padding:20px;border-radius:14px;min-width:0}
-#stats{display:grid;grid-template-columns:repeat(5,1fr);gap:16px;margin:10px 0 16px}
-b{font-size:32px;display:block;margin-top:6px;letter-spacing:-1px}
-canvas{width:100%;height:280px;border-radius:8px;display:block;margin-bottom:14px;background:#eef2eb}
-table{width:100%;font-size:13px;border-collapse:collapse}td,th{text-align:left;padding:8px 0;border-bottom:1px solid #eee}
-td:last-child,th:last-child{text-align:right}p{line-height:1.55;color:#51685a}
-#note{color:#ab3e20}a{color:inherit}#login{max-width:560px;margin:10vh auto}
-@media(max-width:750px){#grid{grid-template-columns:1fr}#stats{grid-template-columns:repeat(2,1fr)}}
+:root{
+  --ink:#191d23;--muted:#5e6774;--line:#dfe3e8;--rule:#edf0f2;
+  --green:#13845f;--red:#db4637;--amber:#c27a0c;--blue:#4172bb;
+  --mono:ui-monospace,"SFMono-Regular",Consolas,monospace;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+#note:empty{display:none}
+body{margin:0;background:#f5f6f8;color:var(--ink);font:13px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;font-variant-numeric:tabular-nums}
+header{background:white;border-bottom:1px solid var(--line)}
+.bar,main{max-width:1480px;margin:auto;padding:0 clamp(14px,2.4vw,36px)}
+.bar,.brand,.actions,.title,.sync,.heading,h2,.legend,.legend span,.state,button,a{display:flex;align-items:center}
+.bar,.title,.heading{justify-content:space-between}
+.bar{height:52px}
+.brand{white-space:nowrap;gap:8px;font-size:17px;font-weight:680;letter-spacing:-.65px}
+.brand svg{width:25px;height:25px}
+.actions{gap:20px;white-space:nowrap}
+.short-label{display:none}
+svg{display:block;width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round}
+a,button{gap:6px;text-decoration:none;color:#454e59;font:inherit;font-weight:500}
+a:hover{color:#111;text-decoration:underline}
+a svg{width:14px;height:14px}
+button,input{min-height:32px;border:1px solid #d2d7df;border-radius:6px;background:white}
+button{cursor:pointer;padding:5px 11px;justify-content:center;box-shadow:0 1px 2px #14263708}
+button:hover{background:#f6f7f9;border-color:#b7bec8}
+button:disabled{cursor:wait;opacity:.75}
+:focus-visible{outline:2px solid #326ab9;outline-offset:2px}
+main{padding-bottom:18px}
+h1,h2,p{margin:0}
+h1{font-size:22px;font-weight:650;line-height:1.2;letter-spacing:-.75px}
+.title{margin:16px 0 12px;gap:8px}
+.sync{font-size:12px;gap:8px;color:var(--muted)}
+.sync::before,.state::before,.legend span::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--dot);flex:none}
+.sync{--dot:var(--green)}
+.sync.paused{--dot:var(--amber)}
+#stamp{font-family:var(--mono);font-size:11.5px}
+#mode{padding-left:9px;border-left:1px solid #ccd2d9}
+section,#stats,#login{min-width:0;background:white;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+#note{font-size:13px;color:#8e381a;background:#fff6ed;padding:8px 12px;border:1px solid #f2d6bc;border-radius:6px;margin:12px 0}
+#login{max-width:392px;margin:clamp(50px,17vh,180px) auto 0;padding:24px;box-shadow:0 3px 12px #18263d06}
+#login p{margin:7px 0 18px;color:var(--muted);line-height:1.55}
+label{display:block;font-weight:550;margin-bottom:6px}
+input{width:100%;height:38px;font:inherit;padding:0 10px}
+input::placeholder{color:#828996}
+form button{margin:12px 0;width:100%;height:37px;background:var(--ink);color:white;border-color:var(--ink)}
+form button:hover{background:#323842;border-color:#323842}
+form small{display:block;text-align:center}
+#loginError{color:#ac3028;display:block;margin-top:6px}
+#loginError:empty{display:none}
+#stats{display:grid;grid-template-columns:repeat(5,1fr);margin:0 0 12px;padding:12px 0}
+.metric{min-width:0;padding:0 18px}
+.metric+.metric{border-left:1px solid var(--line)}
+.metric span{display:flex;align-items:center;gap:7px;color:var(--muted);font-size:12px;font-weight:500}
+.metric b{display:block;font-size:25px;letter-spacing:-.8px;line-height:1.15;margin-top:5px;font-weight:620}
+#grid{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(0,1fr);gap:12px}
+.heading{padding:0 14px;height:41px;border-bottom:1px solid var(--rule)}
+h2{gap:8px;font-size:14px;letter-spacing:-.22px;font-weight:620}
+h2 svg{color:var(--muted)}
+small,.legend,.caption{font-size:11.5px;color:var(--muted)}
+#positions{display:flex;flex-direction:column}
+.plot{position:relative;flex:1;min-height:210px;background-color:#f7f9fb;
+  background-image:linear-gradient(#e8edf2 1px,transparent 1px),linear-gradient(90deg,#e8edf2 1px,transparent 1px);
+  background-position:center;background-size:26px 26px}
+canvas{position:absolute;width:100%;height:100%;inset:0;display:block}
+#emptyMap{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;color:var(--muted);gap:7px;background:radial-gradient(ellipse 125px 64px,#f7f9fb 50%,transparent)}
+#emptyMap svg{width:23px;height:23px;color:#7d8999}
+.legend{padding:9px 14px;gap:16px;flex-wrap:wrap;border-top:1px solid var(--rule)}
+.legend span,.state{gap:6px}
+.legend small{margin-left:auto}
+table{font-size:12px;border-spacing:0;width:100%}
+th,td{text-align:left;white-space:nowrap;padding:0 14px;height:27px}
+th{background:#fafbfc;color:var(--muted);font-weight:500;font-size:11.5px;height:28px}
+td{border-top:1px solid var(--rule)}
+td:first-child:not(.empty),#feed td:last-child:not(.empty),.stops{font:12px var(--mono);color:#434c59}
+th:last-child,td:last-child{text-align:right}
+tbody tr:hover{background:#f8fafc}
+td.empty{text-align:center;color:var(--muted);font:12px system-ui;height:84px}
+.state{--dot:#99a3b0}
+.state[data-value="DELIVERED"]{--dot:var(--green)}
+.state[data-value="CANCELLED"],.state[data-value="REVOKED"]{--dot:var(--red)}
+.state[data-value="READY"]{--dot:var(--amber)}
+.state[data-value="ACTIVE"],.state[data-value="PICKED_UP"]{--dot:var(--blue)}
+.stops{display:flex;align-items:center;gap:7px}
+.stops svg{width:13px;color:#a3abb5}
+.stops b{color:#3964a1;margin-right:2px;font-weight:600}
+.stops b.dropoff{color:#147753}
+#routes td:last-child:not(.empty){color:#147753;font-weight:550}
+#routes td:not(.empty){height:32px}
+.caption{border-top:1px solid var(--rule);padding:7px 14px}
+.details{display:flex;flex-direction:column}
+.details table:has(.empty){flex:1}
+.details .caption{margin-top:auto}
+.details:has(.empty) .caption{display:none}
+@media(min-width:811px) and (max-height:840px){
+  .bar{height:46px}
+  .title{margin:11px 0 9px}
+  #stats{padding:9px 0;margin-bottom:10px}
+  #grid{gap:10px}
+  .heading{height:36px}
+  td{height:25px}
+  #routes td:not(.empty){height:30px}
+  main{padding-bottom:10px}
+}
+@media(max-width:1000px){
+  th,td{padding:0 10px}
+  .metric{padding:0 12px}
+  .legend{gap:10px}
+  #grid{grid-template-columns:minmax(0,1.25fr) minmax(0,1fr)}
+  .stops{gap:4px}
+}
+@media(max-width:810px){
+  #grid{grid-template-columns:minmax(0,1fr)}
+  .metric span svg{display:none}
+  .metric{padding:0 9px}
+  #positions .plot{min-height:235px}
+}
+@media(max-width:600px){
+  .bar{height:49px}
+  .brand{font-size:16px;gap:6px}
+  .actions{gap:12px;font-size:12px}
+  .actions button{padding:4px 8px}
+  .actions button svg{display:none}
+  .title{margin:13px 0 10px}
+  h1{font-size:20px}
+  .sync{gap:5px;font-size:11px}
+  #mode{padding-left:5px}
+  #stats{grid-template-columns:repeat(6,1fr);padding:0;margin-bottom:10px}
+  .metric{grid-column:span 2;padding:9px 10px}
+  .metric:nth-child(n+4){grid-column:span 3;border-top:1px solid var(--line)}
+  .metric:nth-child(4){border-left:0}
+  .metric span{font-size:11.5px}
+  .metric b{font-size:20px;margin-top:3px}
+  #grid{gap:10px}
+  .heading{padding:0 10px;height:38px}
+  th,td,#routes td{height:30px}
+  .legend,.caption{padding:8px 10px}
+  .legend small{display:none}
+  #routes td,#routes th{padding:0 7px}
+  .stops,#routes td:first-child:not(.empty){font-size:11px}
+  .stops{gap:3px}
+  .stops svg{width:10px}
+  .stops b{margin-right:0}
+}
+@media(max-width:390px){
+  .metric{padding:8px 6px}
+  .metric span{font-size:11px}
+  .stops{flex-wrap:wrap;white-space:normal;row-gap:1px}
+  #routes td,#routes th{padding-left:5px;padding-right:5px}
+  #routes td{padding-top:5px;padding-bottom:5px}
+  .actions{gap:7px}
+  .long-label{display:none}
+  .short-label{display:inline}
+  .sync{font-size:10px}
+  #stamp{font-size:10px}
+  #mode{padding-left:4px}
+}
+@media(max-width:350px){
+  .actions a svg{display:none}
+  .title h1{font-size:17px}
+  .sync{gap:4px}
+  .heading small,.metric span{font-size:10.5px}
+}
 </style>
-<header><strong><i></i>Tomato Live</strong><span id="stamp">Operations</span><a href="/docs">API reference ↗</a></header>
+</head>
+<body>
+<svg aria-hidden="true" style="display:none">
+  <symbol id="arrow" viewBox="0 0 24 24"><path d="M4 12h16m-6-6 6 6-6 6"/></symbol>
+  <symbol id="pin" viewBox="0 0 24 24"><path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.6"/></symbol>
+  <symbol id="bike" viewBox="0 0 24 24"><circle cx="5" cy="16" r="3.5"/><circle cx="19" cy="16" r="3.5"/><path d="m5 16 4-8h8l2 8M7 5h3m5-1h2l2 2M9 8l4 8h-2"/></symbol>
+  <symbol id="clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+  <symbol id="send" viewBox="0 0 24 24"><path d="M21 3 3 10l8 3 3 8zM11 13 21 3"/></symbol>
+  <symbol id="box" viewBox="0 0 24 24"><path d="m12 2 9 5v10l-9 5-9-5V7zM3 7l9 5 9-5m-9 5v10M7.5 4.5l9 5"/></symbol>
+  <symbol id="slots" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 17.5h7M17.5 14v7"/></symbol>
+</svg>
+<header>
+  <div class="bar">
+    <div class="brand">
+      <svg viewBox="0 0 28 28" aria-hidden="true" style="stroke:none">
+        <path fill="#e94332" d="M14 7C5 3.7 1 10.1 1.8 16.1 2.7 22.2 8 26 14 26s11.3-3.8 12.2-9.9C27 10.1 23 3.7 14 7"/>
+        <path fill="#175c45" d="M13 6Q10 2 6 4l4 3-5 2q4 2 8 0l1 4 2-4q4 2 7 0l-5-2 4-3q-4-1-7 2l1-5h-3z"/>
+      </svg>Tomato Live
+    </div>
+    <div class="actions">
+      <a href="/docs" aria-label="API reference"><span class="long-label">API reference</span><span class="short-label">Docs</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18 18 6M6 6h12v12"/></svg></a>
+      <button hidden id="exit"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4H4v16h6m-1-8h12m-4-4 4 4-4 4"/></svg>Disconnect</button>
+    </div>
+  </div>
+</header>
 <main>
-<div id="login"><h1>Dispatch monitor</h1><p>Enter an admin token to see rider positions, queue activity and batch routes. The token stays in this tab until you disconnect.</p>
-<form><input type="password" aria-label="Admin token" autocomplete="off" placeholder="Admin JWT" required><button>Connect</button></form></div>
-<p id="note" role="status"></p>
-<div hidden id="view"><div class="row"><h1>Live dispatch</h1><button id="exit">Disconnect</button></div>
-<div id="stats"></div>
-<div id="grid">
-<section><div class="row"><h2>Rider positions</h2><small>GPS · North up</small></div>
-<canvas aria-label="Relative locations of online riders"></canvas>
-<small>● Available　<span style="color:#db4827">● Full</span>　<span style="color:#bd7400">● Offer pending</span> · Up to 500 riders</small></section>
-<section><h2>Order activity</h2><table id="feed"></table></section>
-<section><h2>Recent batches</h2><table id="routes"></table><p>Pickup (P) and delivery (D) in planned sequence. Savings compare estimated distances.</p></section>
-<section><h2>Surge by zone</h2><table id="zones"></table><p>Estimated demand per slot and initial search radius.</p></section>
-</div></div>
+  <section id="login">
+    <h1>Dispatch monitor</h1>
+    <p>Sign in to view rider positions and order activity.</p>
+    <form>
+      <label for="token">Admin token</label>
+      <input id="token" type="password" autocomplete="off" placeholder="Paste your JWT" required>
+      <span id="loginError" role="alert"></span>
+      <button>Connect <svg aria-hidden="true"><use href="#arrow"/></svg></button>
+      <small>Your token stays in this tab until you disconnect.</small>
+    </form>
+  </section>
+  <div hidden id="view">
+    <div class="title">
+      <h1>Live dispatch</h1>
+      <div class="sync"><span id="connection">Live</span><time id="stamp"></time><span id="mode">Evaluation</span></div>
+    </div>
+    <p id="note" role="status"></p>
+    <div id="stats"></div>
+    <div id="grid">
+      <section id="positions">
+        <div class="heading">
+          <h2><svg aria-hidden="true"><use href="#pin"/></svg>Rider positions</h2>
+          <small><span class="long-label">GPS · </span>North up · Up to 500</small>
+        </div>
+        <div class="plot">
+          <canvas aria-label="Relative locations of online riders"></canvas>
+          <div id="emptyMap"><svg aria-hidden="true"><use href="#pin"/></svg>No riders online</div>
+        </div>
+        <div class="legend">
+          <span style="--dot:var(--green)">Available</span>
+          <span style="--dot:var(--amber)">Offer pending</span>
+          <span style="--dot:var(--red)">Full</span>
+          <small id="shown"></small>
+        </div>
+      </section>
+      <section class="details">
+        <div class="heading"><h2><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12h5l3-8 4 16 3-8h5"/></svg>Order activity</h2></div>
+        <table id="feed" aria-label="Order activity"></table>
+      </section>
+      <section class="details">
+        <div class="heading"><h2><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="6" r="3"/><circle cx="18" cy="18" r="3"/><path d="M9 6h8a3 3 0 0 1 0 6H7a3 3 0 0 0 0 6h8"/></svg>Recent batches</h2></div>
+        <table id="routes" aria-label="Recent batches"></table>
+        <p class="caption">P = pickup, D = drop-off. Savings use estimated distances.</p>
+      </section>
+      <section class="details">
+        <div class="heading"><h2><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20V9l6-4 6 3 6-4v12l-6 4-6-3-6 3ZM9 5v12m6-9v12"/></svg>Surge by zone</h2></div>
+        <table id="zones" aria-label="Surge by zone"></table>
+        <p class="caption">Demand per available slot and initial search radius.</p>
+      </section>
+    </div>
+  </div>
 </main>
 <script>
-const el=id=>document.getElementById(id), form=document.querySelector('form')
-let token='',timer
-function table(id,labels,rows){
- const t=el(id);t.replaceChildren()
- for(const values of [labels,...rows]){
- const tr=t.insertRow()
- for(const v of values){const cell=document.createElement(values===labels?'th':'td');cell.textContent=v;tr.append(cell)}
- }
- if(!rows.length)t.insertRow().insertCell().textContent='No recent data'
+const el = id => document.getElementById(id)
+const form = document.querySelector('form')
+const connect = form.querySelector('button')
+const localTime = new Intl.DateTimeFormat(undefined,{hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'})
+const timeOf = date => localTime.format(new Date(date))
+let token = '', fleet = [], custodyNote = ''
+
+function icon(id) {
+  const ns = 'http://www.w3.org/2000/svg'
+  const svg = document.createElementNS(ns,'svg')
+  const use = document.createElementNS(ns,'use')
+  svg.setAttribute('aria-hidden','true')
+  use.setAttribute('href','#'+id)
+  svg.append(use)
+  return svg
 }
-function map(points){
- const c=document.querySelector('canvas'),ctx=c.getContext('2d')
- const w=c.width=c.clientWidth*2,h=c.height=560
- ctx.strokeStyle='#dce6db'
- for(let x=0;x<w;x+=56){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,h);ctx.stroke()}
- for(let y=0;y<h;y+=56){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(w,y);ctx.stroke()}
- if(!points.length){ctx.fillStyle='#51685a';ctx.font='28px system-ui';ctx.textAlign='center';ctx.fillText('No riders online',w/2,h/2);return}
- const ys=points.map(p=>p.lat),xs=points.map(p=>p.lng*Math.cos(ys[0]*Math.PI/180))
- const center=v=>(Math.max(...v)+Math.min(...v))/2,span=v=>Math.max(...v)-Math.min(...v)
- const scale=Math.min((w-60)/Math.max(.001,span(xs)),(h-60)/Math.max(.001,span(ys)))
- const x=center(xs),y=center(ys)
- points.forEach((p,i)=>{ctx.beginPath();ctx.arc(w/2+(xs[i]-x)*scale,h/2-(ys[i]-y)*scale,9,0,Math.PI*2)
- ctx.fillStyle=p.reserved_count?'#bd7400':p.active_count>=p.capacity?'#db4827':'#216649';ctx.fill();ctx.strokeStyle='white';ctx.lineWidth=2;ctx.stroke()})
+
+const metrics = [
+  ['online','Online riders','bike'],
+  ['waiting','Waiting orders','clock'],
+  ['reserved','Pending offers','send'],
+  ['active','Active slots','box'],
+  ['free','Free slots','slots']
+]
+for (const [key,label,symbol] of metrics) {
+  const metric = document.createElement('div')
+  const name = document.createElement('span')
+  const value = document.createElement('b')
+  metric.className = 'metric'
+  value.id = key
+  name.append(icon(symbol),label)
+  metric.append(name,value)
+  el('stats').append(metric)
 }
-async function refresh(){
- try{
- const r=await fetch('/api/admin/metrics',{headers:{Authorization:'Bearer '+token},signal:AbortSignal.timeout(5000)})
- if(!r.ok)throw Error(r.status===403||r.status===401?'An active admin token is required.':'Metrics unavailable')
- const d=await r.json()
- el('view').hidden=false;el('login').hidden=true
- el('stamp').textContent=(d.evaluation?'Evaluation · ':'')+new Date(d.as_of).toLocaleTimeString()
- el('note').textContent=d.offline_custody?d.offline_custody+' picked-up orders with offline riders. Check custody.':''
- el('stats').replaceChildren()
- for(const [label,n] of Object.entries({'Online riders':d.online,'Waiting orders':d.waiting,'Pending offers':d.reserved,'Active slots':d.active,'Free slots':d.free})){
- const div=document.createElement('div'),b=document.createElement('b');div.textContent=label;b.textContent=n;div.append(b);el('stats').append(div)
- }
- map(d.fleet||[])
- table('feed',['Order','State','Local time'],(d.recent||[]).map(v=>[v.ref,v.kind==='order'?v.status:v.kind,new Date(v.occurred_at).toLocaleTimeString()]))
- table('routes',['Rider','Stops','Saved'],(d.batches||[]).map(v=>[v.rider,v.path.map(s=>s.kind[0].toUpperCase()+s.order_id.slice(0,3)).join(' → '),Math.round(100*(1-v.planned_km/v.baseline_km))+'%']))
- table('zones',['H3 cell','Ratio','Radius'],(d.zones||[]).map(v=>[v.cell,v.ratio,v.initial_km+' km']))
- }catch(e){el('note').textContent=e.message+' Display paused.';if(el('view').hidden){token='';return}}
- timer=setTimeout(refresh,2000)
+
+function table(id,labels,rows,empty) {
+  const t = el(id)
+  if (!t.tHead) {
+    const header = t.createTHead().insertRow()
+    for (const label of labels) {
+      const th = document.createElement('th')
+      th.scope = 'col'
+      th.textContent = label
+      header.append(th)
+    }
+  }
+  const body = document.createElement('tbody')
+  for (const values of rows) {
+    const row = body.insertRow()
+    for (const value of values) row.insertCell().append(value)
+  }
+  if (!rows.length) {
+    const cell = body.insertRow().insertCell()
+    cell.colSpan = labels.length
+    cell.className = 'empty'
+    cell.textContent = empty
+  }
+  if (t.tBodies.length) t.tBodies[0].replaceWith(body)
+  else t.append(body)
 }
-form.onsubmit=e=>{e.preventDefault();if(token)return;token=form.elements[0].value.trim();form.reset();refresh()}
-el('exit').onclick=()=>location.reload()
+
+function state(item) {
+  const label = document.createElement('span')
+  const value = item.kind === 'order' ? item.status : item.kind
+  label.className = 'state'
+  label.dataset.value = value
+  label.textContent = value.charAt(0) + value.slice(1).toLowerCase().replaceAll('_',' ')
+  return label
+}
+
+function route(path) {
+  const stops = document.createElement('span')
+  stops.className = 'stops'
+  for (const stop of path || []) {
+    if (stops.childElementCount) stops.append(icon('arrow'))
+    const mark = document.createElement('b')
+    mark.className = stop.kind
+    mark.textContent = stop.kind === 'pickup' ? 'P' : 'D'
+    const step = document.createElement('span')
+    step.append(mark,(stop.order_id || '').slice(0,3))
+    stops.append(step)
+  }
+  return stops.childElementCount ? stops : '—'
+}
+
+const canvas = document.querySelector('canvas')
+const palette = getComputedStyle(document.documentElement)
+function drawMap() {
+  const w = canvas.clientWidth, h = canvas.clientHeight
+  if (!w || !h) return
+  const ratio = window.devicePixelRatio || 1
+  canvas.width = Math.round(w*ratio)
+  canvas.height = Math.round(h*ratio)
+  if (!fleet.length) return
+  const ctx = canvas.getContext('2d')
+  ctx.scale(ratio,ratio)
+  const center = v => (Math.max(...v)+Math.min(...v))/2
+  const span = v => Math.max(...v)-Math.min(...v)
+  const ys = fleet.map(p => p.lat), y = center(ys), cos = Math.cos(y*Math.PI/180)
+  const xs = fleet.map(p => p.lng*cos), x = center(xs)
+  const scale = Math.min((w-36)/Math.max(.001,span(xs)),(h-36)/Math.max(.001,span(ys)))
+  const colors = ['--green','--amber','--red'].map(key => palette.getPropertyValue(key).trim())
+  const rank = p => p.reserved_count ? 1 : p.active_count >= p.capacity ? 2 : 0
+  ctx.lineWidth = 1.5
+  ctx.strokeStyle = 'white'
+  fleet.map((p,i) => [rank(p),xs[i],ys[i]]).sort((a,b) => a[0]-b[0]).forEach(([r,px,py]) => {
+    ctx.beginPath()
+    ctx.arc(w/2+(px-x)*scale,h/2-(py-y)*scale,4.5,0,Math.PI*2)
+    ctx.fillStyle = colors[r]
+    ctx.fill()
+    ctx.stroke()
+  })
+}
+new ResizeObserver(drawMap).observe(canvas)
+
+function render(d) {
+  el('login').hidden = true
+  el('view').hidden = el('exit').hidden = false
+  el('mode').hidden = !d.evaluation
+  el('stamp').dateTime = d.as_of
+  el('stamp').textContent = timeOf(d.as_of)
+  custodyNote = d.offline_custody ?
+    'Offline riders have '+(d.offline_custody === 1 ? '1 picked-up order.' : d.offline_custody+' picked-up orders.')+' Check custody.' : ''
+  el('note').textContent = custodyNote
+  for (const [key] of metrics) el(key).textContent = d[key].toLocaleString()
+
+  table('feed',['Order','State','Local time'],(d.recent || []).map(v =>
+    [v.ref,state(v),timeOf(v.occurred_at)]),'No recent order activity')
+  table('routes',['Rider','Stops','Saved'],(d.batches || []).map(v =>
+    [v.rider,route(v.path),v.baseline_km > 0 ? Math.round(100*(1-v.planned_km/v.baseline_km))+'%' : '—']),'No recent batches')
+  table('zones',['H3 cell','Ratio','Radius'],(d.zones || []).map(v =>
+    [v.cell,v.ratio.toFixed(2),v.initial_km+' km']),'No recent zone data')
+  fleet = d.fleet || []
+  el('emptyMap').hidden = fleet.length > 0
+  el('shown').textContent = fleet.length ? fleet.length+' shown' : ''
+  drawMap()
+  el('connection').textContent = 'Updated'
+  document.querySelector('.sync').classList.remove('paused')
+}
+
+async function refresh() {
+  try {
+    const response = await fetch('/api/admin/metrics',{
+      headers:{Authorization:'Bearer '+token},signal:AbortSignal.timeout(5000)
+    })
+    if (!response.ok) throw new Error([401,403].includes(response.status) ?
+      'An active admin token is required.' : 'Metrics unavailable.')
+    render(await response.json())
+  } catch (error) {
+    const msg = error.name === 'TimeoutError' ? 'Request timed out.' :
+      error instanceof TypeError ? 'Connection failed.' : error.message
+    if (el('view').hidden) {
+      token = ''
+      connect.disabled = false
+      el('loginError').textContent = msg
+      el('token').focus()
+      return
+    }
+    el('connection').textContent = 'Last update'
+    document.querySelector('.sync').classList.add('paused')
+    el('note').textContent = msg+' Retrying…'+(custodyNote ? ' '+custodyNote : '')
+  }
+  setTimeout(refresh,2000)
+}
+
+form.onsubmit = event => {
+  event.preventDefault()
+  if (token) return
+  token = el('token').value.trim()
+  if (!token) {
+    el('loginError').textContent = 'Enter an admin token.'
+    el('token').focus()
+    return
+  }
+  connect.disabled = true
+  el('loginError').textContent = ''
+  form.reset()
+  refresh()
+}
+el('exit').onclick = () => location.reload()
 </script>
+</body>
 </html>

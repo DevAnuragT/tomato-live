@@ -94,14 +94,18 @@ func selectTool(ctx context.Context, q string) string {
 			"name": name, "description": desc, "parameters": map[string]any{"type": "object", "properties": map[string]any{}, "additionalProperties": false},
 		}})
 	}
-	messages := []map[string]string{
-		{"role": "system", "content": "Respond only with a single <tool_call> JSON function call </tool_call>. Call get_tracking_eta for location and get_delay_reason for lateness. No arguments or explanation."},
-		{"role": "user", "content": modelQuestion(q)},
-	}
 	base = strings.TrimRight(base, "/")
 	native := strings.HasSuffix(base, "/api")
+	prompt := "Call exactly one function and never call multiple functions. Choose get_tracking_eta for order location or ETA, get_delay_reason for why an order is late or delayed, get_order_status for status or payment, get_dispatch_info for rider assignment. Use empty object {} arguments."
+	if native {
+		prompt = "Respond only with a single <tool_call> JSON function call </tool_call>. Call get_tracking_eta for location and get_delay_reason for lateness. No arguments or explanation."
+	}
+	messages := []map[string]string{
+		{"role": "system", "content": prompt},
+		{"role": "user", "content": modelQuestion(q)},
+	}
 	url := base + "/chat/completions"
-	payload := map[string]any{"model": model, "messages": messages, "tools": tools, "tool_choice": "required", "max_tokens": 128}
+	payload := map[string]any{"model": model, "messages": messages, "tools": tools, "tool_choice": "required", "parallel_tool_calls": false, "temperature": 0, "max_tokens": 128}
 	if native {
 		url = base + "/chat"
 		payload = map[string]any{"model": model, "messages": messages, "tools": tools, "stream": false, "think": false, "options": map[string]any{"temperature": 0, "num_predict": 128}}

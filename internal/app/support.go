@@ -22,7 +22,7 @@ func (s snapshot) reason() string {
 	case s.Stale:
 		return "RIDER_OFFLINE"
 	case s.Status == "READY" && s.Rider == nil:
-		if !s.pending && s.timedOut {
+		if s.timedOut {
 			return "OFFER_TIMEOUT"
 		}
 		if !s.pending && s.waiting {
